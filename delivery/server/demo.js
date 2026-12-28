@@ -30,7 +30,8 @@ const q = make(0, [['Tinned tuna', 4], ['Rice', 5]]); quote(q, 18000);
 make(1, [['Rice', 8], ['Fishing line, 50 lb', 6], ['Sugar', 1]]);
 
 const port = Number(process.env.PORT) || 3000;
-const server = createApp().listen(port, () => {
+const server = createApp().listen(port, (e) => {
+  if (e) { console.error(`Couldn’t start: ${e.message}`); process.exit(1); }
   console.log(`Demo with made-up data.\nYou:   http://localhost:${port}/staff   password: demo-password`);
   for (const s of shops) { const x = C.shop(s); console.log(`Shop:  http://localhost:${port}/#${x.code}   ${x.name}`); }
 });
