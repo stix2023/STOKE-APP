@@ -1,0 +1,11 @@
+{
+  "name": "Stoke", "short_name": "Stoke", "id": "/", "start_url": "/", "display": "standalone",
+  "description": "Flashcards with a daily streak",
+  "background_color": "#f2f4f9", "theme_color": "#f2f4f9",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [{ "name": "Add a card", "url": "/#/add" }, { "name": "Streak", "url": "/#/streak" }]
+}
