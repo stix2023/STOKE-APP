@@ -64,3 +64,7 @@ Not included: add-ons, syncing with AnkiWeb or Anki's apps (Stoke's own sync is 
 Everything lives in `DATA_DIR`: `stoke.db`, `media/` and `backups/` (a daily copy of the database, last 14). The Import and export page can download or restore a full backup including media.
 
 `npm test` runs the tests. The packages in `test/fixtures` were made with the official Anki library.
+
+## Also in this repository
+
+`delivery/` is a separate app: ordering and shipping goods from Honiara for rural shops. See [its README](delivery/README.md).
