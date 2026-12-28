@@ -41,9 +41,23 @@ The server sends reminders, so it has to be running at the time, at an address y
 
 The Focus page has a Pomodoro timer (25 minutes, then a break; all lengths can be changed). It keeps going while you study or close the app. Study time adds up your timer sessions and any time spent on cards outside them, so nothing is counted twice. Only card reviews count toward the streak.
 
+## Google Drive, sync and email
+
+Settings → Google Drive, sync and email walks through it. You paste `public/google/Code.gs` into a script in your own Google account; it needs no Google password or cloud project. It then:
+
+- keeps the last 14 daily backups in Drive, under Stoke → Backups;
+- combines changes between devices that each run Stoke. For anything changed on both, the later change wins;
+- emails reminders to your own address, even while Stoke is closed.
+
+Restoring a backup replaces the cards on every connected device. Your password, assistant key and connection code are never uploaded.
+
+## Assistant
+
+Makes cards from pasted notes or photos, explains cards while you study, and quizzes you. It uses your own key for Google Gemini, Groq or OpenRouter, which have free plans. Each new card shows the passage it came from, and cards that don't match your notes are switched off until you check them. Without a key, "Use another AI chat" does the same by copy and paste.
+
 ## Differences from Anki
 
-Not included: add-ons, syncing with AnkiWeb or Anki's apps, JavaScript inside card templates, LaTeX that needs a TeX install (maths in `\( \)` works), and importing Anki's deck option presets. Scheduling uses FSRS only.
+Not included: add-ons, syncing with AnkiWeb or Anki's apps (Stoke's own sync is separate), JavaScript inside card templates, LaTeX that needs a TeX install (maths in `\( \)` works), and importing Anki's deck option presets. Scheduling uses FSRS only.
 
 ## Data and tests
 

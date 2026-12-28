@@ -1,0 +1,33 @@
+// Every reminder the app can send, by situation. Cinder is the flame from the streak page.
+// {n} streak length, {days} the same as “6 days”, {next} streak after today, {left} cards still needed, {goal} daily goal, {due} cards waiting, {lost} the streak that ended, {away} days since last studying.
+const PLAYFUL = {
+  start: [['Your first spark is waiting', 'Review {goal} today and day one is yours.'], ['Every long streak has a day one', 'This could be it. {goal} to go.'], ['Cinder here. I’m a flame. I need lighting.', 'One short session should do it.']],
+  reminder: [['Day {next} is right there', '{due} Your future self is already saying thanks.'], ['Psst. It’s flashcard o’clock.', '{due} Cinder has been practising looking patient.'], ['You’ve shown up {days} running', 'Today makes {next}. {due}'], ['Two minutes. That’s all I’m asking.', 'Keep your {n}-day streak going before the day gets away from you.'], ['Your brain called', 'It would like to keep what it learned yesterday. {due}'], ['Small session, big deal', '{goal} today keeps {days} of work alive.'], ['Guess who’s thinking about your flashcards', 'It’s me, Cinder. It’s always me. {due}'], ['Don’t think. Just open one card.', 'The rest tends to follow. Day {next} is waiting.']],
+  long: [['{days}. Look at you.', 'People who quit on day two are very confused by you. Make it {next}.'], ['{days} doesn’t happen by accident', 'You built this. Add today’s brick. {due}'], ['A {n}-day streak would like a word', 'The word is “please”. {due}'], ['This is just what you do now', '{days} in. {goal} today and it’s {next}.']],
+  eve: [['Tomorrow you’ll wish you had. Today you can.', 'One session and you hit {next} days, a milestone.'], ['{next} days is one session away', 'Cinder has the confetti ready. Don’t make it awkward.']],
+  partial: [['So close it’s almost silly', 'Just {left} to go and today counts.'], ['You started. That was the hard bit.', '{left} left for today.'], ['Cinder is hovering over the “done” button', 'Just {left} to go.']],
+  frozen: [['A freeze saved you yesterday', 'Your {n}-day streak survived. Let’s not make the freeze do all the work.'], ['Yesterday was close', 'A streak freeze covered you. Today, it’s your turn.']],
+  warn: [['Your {n}-day streak ends tonight', 'Cinder is down to a flicker. Review {goal} to save it.'], ['This is not a drill', '{days} are on the line, and there’s no freeze left. {goal} will fix it.'], ['{days}, gone by morning?', 'Not on our watch. {goal}, right now.'], ['Last call for day {next}', 'Two minutes now beats starting again from zero tomorrow.'], ['Cinder is trying to be brave about this', 'Your {n}-day streak ends tonight unless you review {goal}.']],
+  warnfreeze: [['About to spend a freeze', 'Miss today and one gets used on your {n}-day streak. A quick review saves it for a real emergency.'], ['You have a freeze. You also have two minutes.', 'Use the two minutes. Keep the freeze.']],
+  lapse: [['Your {lost}-day streak ended. You didn’t.', 'Everything you learned is still in there. Start again with {goal}.'], ['We’ve all missed a day', 'The people who get there are the ones who come back. {goal} today.'], ['Cinder kept your seat warm', 'You did {lostdays} before. You know exactly how this goes.'], ['It’s quiet in here', 'Some of your cards are starting to fade. Come and rescue a few?']],
+  away: [['It’s been {away} days', 'Your flashcards aren’t angry. They’re just disappointed.'], ['Remember us?', 'We remember you. One card is enough to begin again.'], ['A gentle knock on the door', '{away} days off is a rest. Today could be the comeback.']],
+  bye: [['These reminders don’t seem to be helping', 'I’ll stop for now. Whenever you’re ready, your cards will be right where you left them.']],
+  first: [['And it’s lit', 'Day one, done. Same time tomorrow?'], ['Streak started', 'That’s the hardest one. See you tomorrow for day two.']],
+  done: [['{days}. Cinder is glowing.', 'Today counts. See you tomorrow.'], ['Day {n}, done', 'Your future self just smiled and has no idea why.'], ['That’s {n} in a row', 'You kept your word to yourself today. Nice.'], ['Streak safe. Go and enjoy your day.', '{days} and counting.']],
+  milestone: [['{days} in a row!', 'That’s a milestone. Take a moment. You earned this one.'], ['{n}. Days. Straight.', 'Cinder is doing laps around the room.']],
+};
+const GENTLE = {
+  start: [['Time for your flashcards', 'Review {goal} today to start a streak.']], reminder: [['Keep your {n}-day streak going', '{due} A short session is enough.'], ['Ready when you are', 'Today would be day {next}. {due}']], long: [['{days} of steady work', '{due} A short session keeps it going.']], eve: [['One session from {next} days', 'That’s a milestone.']], partial: [['Nearly there', 'Just {left} to go today.']], frozen: [['A freeze covered yesterday', 'Your {n}-day streak is safe. Review {goal} to continue it.']],
+  warn: [['Your {n}-day streak ends tonight', 'Review {goal} before the day is over to keep it.']], warnfreeze: [['Still time to study today', 'If you can’t, a freeze will cover you.']], lapse: [['A fresh start', 'Review {goal} to begin a new streak.']], away: [['Your cards are here when you’re ready', 'One is enough to start.']], bye: [['We’ll stop reminding you for now', 'Your cards will be here whenever you come back.']], first: [['Streak started', 'See you tomorrow.']], done: [['{n}-day streak', 'Today counts. See you tomorrow.']], milestone: [['{days} in a row', 'That’s a milestone. Well done.']],
+};
+export const BANK = { playful: PLAYFUL, gentle: GENTLE };
+const daysOf = (n) => `${n} day${n === 1 ? '' : 's'}`; const cards = (n) => `${n} card${n === 1 ? '' : 's'}`;
+/** Picks by day number, so the wording rotates and the same day always reads the same. */
+export function compose(kind, { style = 'playful', day = 0, waiting = 0, left = 1, goal = 1, n = 0, lost = 0, away = 0 }) {
+  const list = (BANK[style] || PLAYFUL)[kind]; const [t, b] = list[((day % list.length) + list.length) % list.length];
+  const v = { n, next: n + 1, left: cards(left), goal: cards(goal), due: waiting ? `${cards(waiting)} ${waiting === 1 ? 'is' : 'are'} ready.` : '', lost, away, days: daysOf(n), lostdays: daysOf(lost) };
+  const fill = (s) => { const x = s.replace(/\{(\w+)\}/g, (_, k) => v[k]).replace(/ {2,}/g, ' ').trim(); return x[0].toUpperCase() + x.slice(1); };
+  return { title: fill(t), body: fill(b) || `Review ${cards(goal)} to make today count.` };
+}
+/** After a streak ends, reminders thin out and then stop, rather than nagging forever. */
+export const LAPSE_DAYS = [1, 2, 3, 4, 6, 8, 11, 15, 22, 30];

@@ -3,20 +3,22 @@ import { drawCard, playAll, stopSound } from './card.js';
 import { editNote } from './editor.js';
 import { customStudy } from './home.js';
 import { cardInfo } from './info.js';
+import { askAboutCard } from './assistant.js';
 import { timerButton } from './timer.js';
 
 export const FLAGS = ['None', 'Red', 'Orange', 'Green', 'Blue', 'Pink', 'Turquoise', 'Purple']; const NAMES = { 1: 'Again', 2: 'Hard', 3: 'Good', 4: 'Easy' };
 export async function study(root, id) {
   const did = +id; let cur = null; let shown = false; let drawn = null; let typed = ''; let t0 = 0; let busy = false; let gone = false; let wake = null; let clockT = null; let session = 0;
   const load = async (card) => show(await api(`/study/${did}${card ? `?card=${card}` : ''}`));
-  const stage = h('div.stage'); const bar = h('footer.answers'); const counts = h('div.counts'); const top = h('header.study-top'); const timer = h('span.timer'); const pomo = timerButton(did); root.replaceChildren(h('div.study', {}, top, stage, bar));
+  const stage = h('div.stage'); const bar = h('footer.answers'); const counts = h('div.counts'); const top = h('header.study-top'); const timer = h('span.timer'); const pomo = timerButton(did); const askB = h('button.icon', { hidden: true, title: 'Ask the assistant (A)', 'aria-label': 'Ask the assistant about this card', onclick: act(() => askAboutCard(cur.card.id)) }, icon('spark')); root.replaceChildren(h('div.study', {}, top, stage, bar));
   const show = (d) => {
     if (gone) return; clearTimeout(wake); clearInterval(clockT); stopSound(); cur = d; S.undo = d.undo; shown = false; typed = ''; const c = d.card; const cnt = d.counts; const on = c && (c.state === 0 ? 'new' : c.state === 2 ? 'rev' : 'learn');
     counts.replaceChildren(...[['new', cnt.new, 'new'], ['learn', cnt.learn, 'learning'], ['rev', cnt.review, 'to review']].map(([k, n, l]) => h('span', { class: `${k}${on === k ? ' on' : ''}`, title: `${n} ${l}`, 'aria-label': `${n} ${l}` }, n)));
-    top.replaceChildren(h('a.icon', { href: '#/', 'aria-label': 'Back to decks' }, icon('back')), h('span.deck-title', {}, d.deck.name.split('::').pop()), timer, pomo.el, counts, h('button.icon', { 'aria-label': 'Undo', title: 'Undo (Z)', disabled: !d.undo, onclick: act(doUndo) }, icon('undo')), c ? h('button.icon', { 'aria-label': 'Card actions', onclick: (e) => more(e.currentTarget) }, icon('more')) : ''); timer.textContent = '';
+    askB.hidden = true; top.replaceChildren(h('a.icon', { href: '#/', 'aria-label': 'Back to decks' }, icon('back')), h('span.deck-title', {}, d.deck.name.split('::').pop()), timer, askB, pomo.el, counts, h('button.icon', { 'aria-label': 'Undo', title: 'Undo (Z)', disabled: !d.undo, onclick: act(doUndo) }, icon('undo')), c ? h('button.icon', { 'aria-label': 'Card actions', onclick: (e) => more(e.currentTarget) }, icon('more')) : ''); timer.textContent = '';
     if (!c) return finished(d); face('question'); t0 = Date.now(); if (c.showTimer) { const up = () => { const s = Math.min(c.maxAnswerSecs, Math.floor((Date.now() - t0) / 1000)); timer.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }; up(); clockT = setInterval(up, 1000); }
   };
   const face = (side) => {
+    askB.hidden = side !== 'answer';
     const c = cur.card; const qs = drawn && side === 'answer' ? drawn.sounds().map((b) => b.dataset.src || b.dataset.tts) : []; drawn = drawCard(c, side, { typed, onEnter: flip }); stage.replaceChildren(h('div.marks', {}, c.flag ? h('span.flagm', { class: `f${c.flag}`, title: `${FLAGS[c.flag]} flag` }, icon('flag'), h('span.sr', {}, `${FLAGS[c.flag]} flag`)) : '', c.marked ? h('span', { title: 'Marked' }, icon('star'), h('span.sr', {}, 'Marked')) : '', c.preview ? h('span.chip', {}, 'Practice only') : ''), drawn.el);
     if (side === 'question') { bar.replaceChildren(h('button.btn.primary.reveal', { onclick: flip }, 'Show answer', h('kbd', {}, 'Space'))); if (drawn.input) drawn.input.focus(); else if (matchMedia('(hover:hover)').matches) bar.firstChild.focus({ preventScroll: true }); }
     else { const keys = c.preview ? [1, 4] : [1, 2, 3, 4]; bar.replaceChildren(...keys.map((r) => h(`button.ans.r${r}`, { onclick: () => rate(r) }, h('b', {}, c.preview ? (r === 1 ? 'Again' : 'Done') : NAMES[r]), h('small', {}, c.preview ? (r === 1 ? 'see it once more' : 'next card') : c.intervals[r])))); const hr = drawn.el.shadowRoot.querySelector('#answer'); if (hr && hr.getBoundingClientRect().top > innerHeight * 0.6) hr.scrollIntoView({ block: 'start' }); }
@@ -44,7 +46,7 @@ export async function study(root, id) {
     if (document.querySelector('dialog[open],.menu,.celebrate') || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || !cur) return; const k = e.key;
     if (e.ctrlKey) { if (/^[1-7]$/.test(k) && cur.card) { e.preventDefault(); act(A.flag)(+k); } else if (k === 'z') { e.preventDefault(); act(doUndo)(); } return; } if (k.toLowerCase() === 'z' || k.toLowerCase() === 'u') return act(doUndo)(); if (!cur.card) return;
     if (k === ' ' || k === 'Enter') { if (e.target.closest?.('a,button') && !e.target.closest('.answers')) return; if (shown && e.target.closest?.('.ans') && k === 'Enter') return; e.preventDefault(); if (e.repeat) return; return shown ? rate(cur.card.preview ? 4 : 3) : flip(); } if (/^[1-4]$/.test(k) && shown) { if (!cur.card.preview || k === '1' || k === '4') rate(+k); return; }
-    const m = { e: A.edit, r: A.replay, '*': A.mark, '-': A.buryCard, '=': A.buryNote, '@': A.suspendCard, '!': A.suspendNote, i: A.info }[k.toLowerCase()]; if (m) { e.preventDefault(); act(m)(); }
+    const m = { a: shown && (() => askAboutCard(cur.card.id)), e: A.edit, r: A.replay, '*': A.mark, '-': A.buryCard, '=': A.buryNote, '@': A.suspendCard, '!': A.suspendNote, i: A.info }[k.toLowerCase()]; if (m) { e.preventDefault(); act(m)(); }
   }; addEventListener('keydown', key); await load();
   return () => { gone = true; pomo.off(); clearTimeout(wake); clearInterval(clockT); stopSound(); removeEventListener('keydown', key); };
 }

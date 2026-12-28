@@ -28,6 +28,9 @@ CREATE TABLE IF NOT EXISTS focus(id INTEGER PRIMARY KEY, did INTEGER, ms INTEGER
   completed INTEGER NOT NULL, day INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS push_subs(endpoint TEXT PRIMARY KEY, json TEXT NOT NULL, label TEXT, created INTEGER);
 CREATE TABLE IF NOT EXISTS notif_log(day INTEGER NOT NULL, kind TEXT NOT NULL, PRIMARY KEY(day, kind));
+-- When each thing last changed or was deleted, so copies on different devices can be merged.
+CREATE TABLE IF NOT EXISTS sync_log(tbl TEXT NOT NULL, id INTEGER NOT NULL, at INTEGER NOT NULL, del INTEGER NOT NULL, PRIMARY KEY(tbl, id)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS sync_meta(k TEXT PRIMARY KEY, v INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_cards_nid ON cards(nid);
 CREATE INDEX IF NOT EXISTS ix_cards_q ON cards(did, state, due);
 CREATE INDEX IF NOT EXISTS ix_notes_nt ON notes(ntid);
@@ -46,7 +49,7 @@ export const DEFAULT_PRESET = {
 export const DEFAULT_SETTINGS = {
   tz: null, rollover: 4, learnAhead: 20, goal: 1, theme: 'auto',
   reminderOn: true, reminderTime: '18:00', warnOn: true, warnTime: '21:00', celebrateOn: true,
-  quietFrom: '22:30', quietTo: '07:00',
+  quietFrom: '22:30', quietTo: '07:00', tone: 'playful', emailReminder: true, emailWarn: true,
   focusMin: 25, breakMin: 5, longMin: 15, longEvery: 4, autoBreak: true, autoFocus: false, focusSound: true, focusNotify: true,
 };
 
@@ -79,7 +82,8 @@ export function open(directory) {
   db.function('re_match', { deterministic: true }, (p, s) => { try { return new RegExp(p, 'i').test(s) ? 1 : 0; } catch { return 0; } });
   // Deterministic shuffle key so "random" order is stable within a day.
   db.function('mix_hash', { deterministic: true }, (a, b) => hash(`${a}:${b}`));
-  setupUndo();
+  db.function('now_ms', () => clock.now());
+  setupUndo(); setupSync();
   seed();
 }
 export function close() { db.close(); cache = new Map(); }
@@ -115,6 +119,24 @@ function setupUndo() {
       CREATE TEMP TRIGGER u_${t}_d AFTER DELETE ON main.${t} ${when} BEGIN ${ins} 'INSERT INTO ${t}(${cols.join(',')}) VALUES('||${vals}||')' FROM undo_state; END;`);
   }
 }
+/* ---- Change tracking for sync ---- */
+export const SYNC_TABLES = { presets: 'id', decks: 'id', notetypes: 'id', notes: 'id', cards: 'id', revlog: 'id', streak_days: 'day', focus: 'id' };
+function setupSync() {
+  db.exec("CREATE TEMP TABLE sync_on(v INTEGER); INSERT INTO sync_on VALUES(1); INSERT OR IGNORE INTO sync_meta VALUES('dirty',1);");
+  const on = '(SELECT v FROM sync_on)=1'; const dirty = "UPDATE sync_meta SET v=1 WHERE k='dirty' AND v<>1;"; const log = (t, id, del) => `INSERT INTO sync_log(tbl,id,at,del) VALUES('${t}',${id},now_ms(),${del}) ON CONFLICT(tbl,id) DO UPDATE SET at=excluded.at,del=excluded.del;`;
+  for (const [t, k] of Object.entries(SYNC_TABLES)) {
+    // History is only ever added to, so a new row needs no entry unless it was deleted before.
+    const ins = t === 'revlog' || t === 'focus' ? `UPDATE sync_log SET at=now_ms(),del=0 WHERE tbl='${t}' AND id=NEW.${k};` : log(t, `NEW.${k}`, 0);
+    db.exec(`CREATE TEMP TRIGGER s_${t}_i AFTER INSERT ON main.${t} WHEN ${on} BEGIN ${ins} ${dirty} END;
+      CREATE TEMP TRIGGER s_${t}_u AFTER UPDATE ON main.${t} WHEN ${on} BEGIN ${log(t, `NEW.${k}`, 0)} ${dirty} END;
+      CREATE TEMP TRIGGER s_${t}_d AFTER DELETE ON main.${t} WHEN ${on} BEGIN ${log(t, `OLD.${k}`, 1)} ${dirty} END;`);
+  }
+  for (const e of ['INSERT', 'UPDATE']) db.exec(`CREATE TEMP TRIGGER s_app_${e} AFTER ${e} ON main.settings WHEN ${on} AND NEW.key='app' BEGIN ${log('settings', 0, 0)} ${dirty} END;`);
+}
+export const prep = (sql) => db.prepare(sql);
+export const tracking = (on) => run('UPDATE sync_on SET v=?', on ? 1 : 0);
+export const isDirty = () => get("SELECT v FROM sync_meta WHERE k='dirty'").v === 1;
+export const setDirty = (v) => run("UPDATE sync_meta SET v=? WHERE k='dirty'", v ? 1 : 0);
 export function undoable(label, fn, meta = null) {
   return tx(() => {
     if (get('SELECT active a FROM undo_state').a) return fn();
@@ -183,6 +205,7 @@ function seed() {
       run('INSERT INTO notetypes(id,name,cloze,fields,templates,css,sortf) VALUES(?,?,?,?,?,?,?)', newId('notetypes'), n.name, n.cloze || 0,
         JSON.stringify(n.fields.map((name) => ({ name }))), JSON.stringify(n.templates), n.css, n.sortf || 0);
     }
+    run('DELETE FROM sync_log'); // starter content never outranks what another device has
   });
 }
 export function vacuumInto(file) { fs.rmSync(file, { force: true }); db.prepare('VACUUM INTO ?').run(file); }

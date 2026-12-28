@@ -11,6 +11,8 @@ import * as A from './anki.js';
 import * as S from './stats.js';
 import * as P from './notify.js';
 import * as T from './timer.js';
+import * as L from './link.js';
+import * as I from './ai.js';
 import { findCards } from './search.js';
 import { parseSteps } from './sched.js';
 import { renderCard } from './render.js';
@@ -52,9 +54,11 @@ export function createApp() {
   const big = express.raw({ type: () => true, limit: '1gb' });
 
   /* ---- Files (raw bodies, so before the JSON parser) ---- */
-  app.post('/api/media', express.raw({ type: () => true, limit: '100mb' }), (req, res) => { if (!req.body?.length) throw bad('That file is empty'); res.json({ name: A.saveMedia(String(req.query.name || 'file'), req.body) }); });
+  app.post('/api/media', express.raw({ type: () => true, limit: '100mb' }), (req, res) => { if (!req.body?.length) throw bad('That file is empty'); let n = String(req.query.name || 'file');
+    // Two devices may both add an “image.jpg”, so names carry a fingerprint once they sync.
+    if (L.linked()) { const x = path.extname(n); n = `${path.basename(n, x)}-${sha(req.body).slice(0, 10)}${x}`; } res.json({ name: A.saveMedia(n, req.body) }); });
   app.post('/api/import/apkg', big, (req, res) => res.json(A.importApkg(req.body, { scheduling: req.query.scheduling !== '0', update: req.query.update !== '0' })));
-  app.post('/api/restore', big, (req, res) => { restore(req.body); res.json({ ok: true }); });
+  app.post('/api/restore', big, async (req, res) => { await L.idle(); restore(req.body); res.json({ ok: true }); });
   app.use(json);
   const attach = (res, name, data) => { res.attachment(name); res.send(data); };
   const day = () => dayToISO(D.today());
@@ -75,7 +79,7 @@ export function createApp() {
   /* ---- Studying ---- */
   app.get('/api/study/:did', (req, res) => res.json({ ...Q.next(+req.params.did, Number(req.query.card) || null), undo: D.undoLabel() }));
   app.post('/api/answer', (req, res) => {
-    const { cid, rating, ms, did } = req.body; const r = Q.answer(cid, rating, ms); if (r.streak) P.celebrate(r.streak).catch((e) => console.error('Push failed:', e.message));
+    const { cid, rating, ms, did } = req.body; const r = Q.answer(cid, rating, ms); if (r.streak) { P.celebrate(r.streak).catch((e) => console.error('Push failed:', e.message)); L.soon(0); } // tell Google at once, so no email nags about a finished day
     let nx; try { nx = Q.next(did); } catch { nx = null; } res.json({ ...r, next: nx && { ...nx, undo: D.undoLabel() } });
   });
   app.post('/api/custom/:did', (req, res) => res.json(Q.customStudy(+req.params.did, req.body)));
@@ -139,7 +143,7 @@ export function createApp() {
   app.put('/api/settings', (req, res) => {
     const cur = D.settings(); const o = { ...cur }; for (const k of Object.keys(D.DEFAULT_SETTINGS)) if (req.body[k] !== undefined) o[k] = req.body[k];
     if (!validTz(o.tz)) throw bad('Unknown time zone'); for (const k of ['reminderTime', 'warnTime', 'quietFrom', 'quietTo']) if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(o[k])) throw bad('Enter times like 18:00');
-    const int = (k, a, b, l) => { o[k] = Math.round(Number(o[k])); if (!(o[k] >= a && o[k] <= b)) throw bad(`${l} must be between ${a} and ${b}`); }; int('goal', 1, 999, 'Daily goal'); int('rollover', 0, 12, 'Start of day'); int('learnAhead', 0, 720, 'Learn-ahead minutes'); int('focusMin', 1, 180, 'Focus minutes'); int('breakMin', 1, 60, 'Short break minutes'); int('longMin', 1, 120, 'Long break minutes'); int('longEvery', 1, 12, 'Sessions before a long break'); if (!['auto', 'light', 'dark'].includes(o.theme)) throw bad('Unknown theme');
+    const int = (k, a, b, l) => { o[k] = Math.round(Number(o[k])); if (!(o[k] >= a && o[k] <= b)) throw bad(`${l} must be between ${a} and ${b}`); }; int('goal', 1, 999, 'Daily goal'); int('rollover', 0, 12, 'Start of day'); int('learnAhead', 0, 720, 'Learn-ahead minutes'); int('focusMin', 1, 180, 'Focus minutes'); int('breakMin', 1, 60, 'Short break minutes'); int('longMin', 1, 120, 'Long break minutes'); int('longEvery', 1, 12, 'Sessions before a long break'); if (!['auto', 'light', 'dark'].includes(o.theme)) throw bad('Unknown theme'); if (!['playful', 'gentle'].includes(o.tone)) throw bad('Unknown reminder style'); for (const k of ['reminderOn', 'warnOn', 'emailReminder', 'emailWarn', 'celebrateOn']) o[k] = !!o[k];
     D.tx(() => { D.setRaw('app', o); Q.updateToday(); }); res.json(D.settings());
   });
   app.post('/api/password', (req, res) => { if (process.env.APP_PASSWORD) throw bad('The password is set by the server’s APP_PASSWORD setting, so change it there'); if (!checkPassword(req.body.current ?? '', D.getRaw('password'))) throw bad('Your current password isn’t right'); if (String(req.body.next || '').length < 8) throw bad('Use at least 8 characters'); D.setRaw('password', hashPassword(req.body.next)); run('DELETE FROM sessions'); signIn(req, res); res.json({ ok: true }); });
@@ -150,6 +154,27 @@ export function createApp() {
   app.post('/api/timer/:op', (req, res) => res.json(T.act(req.params.op, req.body || {})));
   app.get('/api/time', (req, res) => { T.sync(); res.json(T.studyTime(Number(req.query.days) || 0)); });
   app.delete('/api/time/:id', (req, res) => { T.deleteSession(+req.params.id); res.json({ ok: true }); });
+
+  /* ---- Google: Drive, sync, email ---- */
+  app.get('/api/link', (req, res) => res.json(L.view()));
+  app.post('/api/link', async (req, res) => res.json(await L.connect(req.body.input)));
+  app.delete('/api/link', async (req, res) => { await L.disconnect(); res.json(L.view()); });
+  app.get('/api/link/code', (req, res) => res.json({ code: L.code() }));
+  app.post('/api/link/sync', async (req, res) => { const r = req.body?.soft ? await L.soon() : await L.sync(); res.json({ ...L.view(), ...r }); });
+  app.post('/api/link/test-email', async (req, res) => res.json(await L.testEmail()));
+  app.get('/api/link/backups', async (req, res) => res.json(await L.backups()));
+  app.post('/api/link/restore', async (req, res) => { const z = await L.fetchBackup(String(req.body.id)); await L.idle(); restore(z); await L.sync(); res.json({ ok: true }); });
+
+  /* ---- Assistant ---- */
+  app.get('/api/ai', (req, res) => res.json(I.view()));
+  app.put('/api/ai', async (req, res) => res.json(await I.setup(req.body)));
+  app.delete('/api/ai', (req, res) => { I.forget(); res.json(I.view()); });
+  app.get('/api/ai/models', async (req, res) => res.json(await I.models()));
+  app.post('/api/ai/cards', async (req, res) => res.json(await I.makeCards(req.body)));
+  app.post('/api/ai/prompt', (req, res) => res.json({ prompt: I.promptFor(req.body) }));
+  app.post('/api/ai/parse', (req, res) => res.json(I.parseCards(req.body.reply, String(req.body.text || ''))));
+  app.post('/api/ai/add', (req, res) => res.json(I.addCards(req.body)));
+  app.post('/api/ai/chat', async (req, res) => res.json(await I.chat(req.body)));
 
   /* ---- Notifications ---- */
   app.get('/api/push', (req, res) => res.json({ key: P.vapid().publicKey, devices: all('SELECT endpoint,label,created FROM push_subs ORDER BY created') }));
@@ -163,13 +188,13 @@ export function createApp() {
 }
 
 /* ---- Backups ---- */
-const PRIVATE = ['password', 'vapid', 'origin', 'timer'];
-export function backupZip() {
+const PRIVATE = ['password', 'vapid', 'origin', 'timer', 'link', 'oldlink', 'ai'];
+export function backupZip({ media = true } = {}) {
   const f = path.join(D.dir(), 'export.tmp.db'); D.vacuumInto(f);
   try {
     // Credentials and device registrations stay out of the downloaded file.
     const d = new DatabaseSync(f); d.exec(`DELETE FROM sessions; DELETE FROM push_subs; DELETE FROM settings WHERE key IN (${PRIVATE.map((k) => `'${k}'`)}); VACUUM;`); d.close();
-    const z = { 'stoke.db': fs.readFileSync(f) }; for (const m of fs.readdirSync(D.mediaDir())) z[`media/${m}`] = [fs.readFileSync(path.join(D.mediaDir(), m)), { level: 0 }]; return Buffer.from(zipSync(z, { level: 6 }));
+    const z = { 'stoke.db': fs.readFileSync(f) }; if (media) for (const m of fs.readdirSync(D.mediaDir())) z[`media/${m}`] = [fs.readFileSync(path.join(D.mediaDir(), m)), { level: 0 }]; return Buffer.from(zipSync(z, { level: 6 }));
   } finally { fs.rmSync(f, { force: true }); }
 }
 function restore(buf) {
@@ -181,8 +206,11 @@ function restore(buf) {
   for (const x of ['-wal', '-shm']) fs.rmSync(path.join(dir, `stoke.db${x}`), { force: true }); fs.renameSync(tmp, path.join(dir, 'stoke.db'));
   D.open(dir); D.tx(() => { for (const [k, v] of keep) if (v !== undefined) D.setRaw(k, v); run('DELETE FROM sessions'); run('DELETE FROM push_subs'); for (const s of ses) run('INSERT INTO sessions VALUES(?,?,?)', s.token, s.created, s.seen); for (const s of subs) run('INSERT INTO push_subs VALUES(?,?,?,?)', s.endpoint, s.json, s.label, s.created); });
   for (const [k, v] of Object.entries(z)) if (k.startsWith('media/') && k.length > 6) fs.writeFileSync(path.join(D.mediaDir(), A.safeName(k.slice(6))), v);
+  L.restored();
 }
 export function dailyBackup(force = false) {
   const dir = path.join(D.dir(), 'backups'); fs.mkdirSync(dir, { recursive: true }); const f = path.join(dir, `${force ? `before-restore-${Date.now()}` : dayToISO(D.today())}.db`); if (!force && fs.existsSync(f)) return;
   D.vacuumInto(f); for (const re of [/^\d{4}-/, /^before-/]) for (const o of fs.readdirSync(dir).filter((x) => re.test(x)).sort().slice(0, -14)) fs.rmSync(path.join(dir, o));
 }
+
+L.hooks.backup = () => dailyBackup(true); L.hooks.zip = () => backupZip({ media: false }); // media has its own folder in Drive

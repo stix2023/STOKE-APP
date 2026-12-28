@@ -18,6 +18,6 @@ export function computeStreak(doneDays, today) {
       }
     }
   }
-  return { current, best, freezes, frozen, doneToday: done.has(today), lastBroken: current ? 0 : lastBroken,
+  return { current, best, freezes, frozen, doneToday: done.has(today), lastBroken: current ? 0 : lastBroken, lastDone: done.size ? Math.max(...done) : null,
     nextFreezeIn: FREEZE_EVERY - (current % FREEZE_EVERY), nextMilestone: nextMilestone(current) };
 }
