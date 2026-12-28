@@ -12,7 +12,7 @@ npm install
 npm run demo
 ```
 
-It prints an address for you and one for each sample shop. The demo is rebuilt each time and never touches real data.
+It opens a made-up business with four months of orders. It prints an address for you and one for each shop. Your changes are kept; `npm run demo -- --reset` starts it over. It never touches real data.
 
 ## Run it for real
 
