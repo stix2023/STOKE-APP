@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Solomon Islands case search</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/search.js"></script>
+</head>
+<body>
+<div class="sea">
+  <header class="bar"><a class="brand" href="/">Solomon Islands case search</a><a href="/collection">Manage judgments</a></header>
+  <main class="ask">
+    <h1>Describe the situation. Get the closest case.</h1>
+    <form id="form">
+      <label for="situation">What happened, who you act for, and what they want</label>
+      <textarea id="situation" rows="8" maxlength="30000" required placeholder="We act for a landowning group. A logging company has started felling on their customary land…"></textarea>
+      <p class="hint" id="privacy">Leave out names and anything that identifies your client.</p>
+      <div class="row">
+        <label class="f" for="court">Court<select id="court"><option value="">Any court</option></select></label>
+        <label class="f y" for="from">From year<input id="from" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+        <label class="f y" for="to">To year<input id="to" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+        <button class="go" id="go">Find cases</button>
+      </div>
+      <button type="button" class="link" id="example">Try an example</button>
+    </form>
+  </main>
+</div>
+<section class="page" id="out" aria-live="polite" tabindex="-1"></section>
+<footer class="page foot"><p id="about"></p><p>This is a research aid, not legal advice. It only searches the judgments added to this site, and it does not check whether a case has since been overruled or appealed. Read the full judgment before relying on it.</p></footer>
+</body>
+</html>

@@ -1,0 +1,17 @@
+name:Sample Landowner v Sample Developments Ltd
+citation:SAMPLE 2
+court:Court of Appeal
+date:2017-10-20
+topics:customary land, injunction refused, delay, standing, representative claim, logging, chiefs' decision
+---
+SAMPLE ONLY. This judgment is made up to show how the site works. It is not a real case and must not be cited.
+
+1. The appellant sued on behalf of his tribe to stop the respondent's logging. The judge refused an injunction and struck out the claim. He appeals.
+
+2. The chiefs had decided four years earlier that the land belongs to another tribe. The appellant did not challenge that decision in the Local Court within the time allowed.
+
+3. A person who asks for an injunction over customary land must show at least an arguable interest in it. A bare claim of ownership is not enough where the chiefs have already decided against that person and the decision stands.
+
+4. The appellant also knew of the logging for eighteen months before he came to court. Delay of that length, while the respondent spent money in the open, weighs heavily against an injunction.
+
+5. The judge was right on both points. The appeal is dismissed with costs.

@@ -1,0 +1,19 @@
+name:Sample Passenger v Sample Shipping Ltd
+citation:SAMPLE 4
+court:High Court
+date:2016-08-25
+topics:negligence, personal injury, ferry, ship, boat, duty of care, overloading, damages, contributory negligence, accident
+---
+SAMPLE ONLY. This judgment is made up to show how the site works. It is not a real case and must not be cited.
+
+1. The claimant broke his leg when cargo shifted on the defendant's vessel during a crossing between the islands. He claims damages for negligence.
+
+2. The vessel carried more cargo than its certificate allowed. Fuel drums on the open deck were not tied down. The defendant says the sea was unusually rough and that the claimant chose to sit near the cargo.
+
+3. The operator of a passenger vessel owes its passengers a duty to take reasonable care for their safety, including in how cargo is loaded and secured.
+
+4. Rough seas on this route are common at that time of year and were forecast. They were a reason to secure the drums, not an excuse for failing to.
+
+5. The claimant sat on the deck because every seat inside was taken. No crew member told him to move. I do not find that he contributed to his injury.
+
+6. There is judgment for the claimant. Damages are assessed for pain and suffering, medical costs, and one year of lost income from his garden and market sales.

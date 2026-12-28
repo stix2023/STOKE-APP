@@ -20,9 +20,9 @@
 5. AI refusal, cut-off or outage → plain error, not "nothing found".
 
 ## Tasks
-- [ ] **1. Text** `server/text.js`, `test/text.test.js`: `toPassages(text) → [{para: number|null, text}]`, `findQuote(text, quote) → string|null`, `readFile(name, buf) → Promise<string>`. Tests: numbering, wrapped lines, years not taken as numbers, long unnumbered text, focus 2 and 3.
-- [ ] **2. Collection** `server/db.js`, `server/search.js`, tests: `open(dir)`, `addCase(c) → id`, `deleteCase(id)`, `getCase(id)`, `retrieve(queries, {court, from, to}) → [{id, hits:[seq]}]`. Tests: ranking, filters, samples hidden once a real case exists, duplicate citation, focus 4.
-- [ ] **3. AI and pipeline** `server/ai.js`, `runSearch({situation, filters, ai, onStage}) → {mode, matches, read}`. Tests: focus 1 and 5, max 5, best first, adverse flag, word-only mode.
-- [ ] **4. HTTP** `server/app.js`, `server/index.js`, tests: search stream, limits, sign-in, upload, save, delete, cross-site refusal, nothing logged.
-- [ ] **5. Pages** `public/`: search, judgment and collection pages; browser check at phone and desktop sizes, light and dark.
-- [ ] **6. Samples, README, Dockerfile.**
+- [x] **1. Text** `server/text.js`, `test/text.test.js`: `toPassages(text) → [{para: number|null, text}]`, `findQuote(text, quote) → string|null`, `readFile(name, buf) → Promise<string>`. Tests: numbering, wrapped lines, years not taken as numbers, long unnumbered text, focus 2 and 3.
+- [x] **2. Collection** `server/db.js`, `server/search.js`, tests: `open(dir)`, `addCase(c) → id`, `deleteCase(id)`, `getCase(id)`, `retrieve(queries, {court, from, to}) → [{id, hits:[seq]}]`. Tests: ranking, filters, samples hidden once a real case exists, duplicate citation, focus 4.
+- [x] **3. AI and pipeline** `server/ai.js`, `runSearch({situation, filters, ai, onStage}) → {mode, matches, read}`. Tests: focus 1 and 5, max 5, best first, adverse flag, word-only mode.
+- [x] **4. HTTP** `server/app.js`, `server/index.js`, tests: search stream, limits, sign-in, upload, save, delete, cross-site refusal, nothing logged.
+- [x] **5. Pages** `public/`: search, judgment and collection pages; browser check at phone and desktop sizes, light and dark.
+- [x] **6. Samples, README, Dockerfile.**

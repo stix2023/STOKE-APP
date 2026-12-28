@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Manage judgments</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/collection.js"></script>
+</head>
+<body>
+<div class="sea slim"><header class="bar"><a class="brand" href="/">Solomon Islands case search</a><button class="link" id="out-btn" hidden>Sign out</button></header></div>
+<main class="page">
+  <h1>Manage judgments</h1>
+  <form id="login" class="panel" hidden>
+    <label class="f" for="pw">Password<input id="pw" type="password" autocomplete="current-password" required></label>
+    <button class="go">Sign in</button><p class="err" id="login-err" role="alert"></p>
+  </form>
+  <div id="manage" hidden>
+    <section id="pick" class="panel">
+      <h2>Add judgments</h2>
+      <p>PDF, Word (.docx) or text. You check each one before it is added.</p>
+      <div class="row"><label class="go file" for="files">Choose files<input id="files" type="file" accept=".pdf,.docx,.txt" multiple></label><button type="button" id="paste">Paste text instead</button></div>
+      <p id="status" role="status"></p>
+    </section>
+    <form id="edit" class="panel" hidden>
+      <h2 id="edit-title"></h2><p id="note"></p>
+      <div class="grid">
+        <label class="f wide" for="name">Case name<input id="name" required autocomplete="off"></label>
+        <label class="f" for="citation">Citation or file number<input id="citation" required autocomplete="off"></label>
+        <label class="f" for="courtname">Court<input id="courtname" list="courts" required autocomplete="off"></label>
+        <label class="f" for="date">Date (YYYY-MM-DD or year)<input id="date" required autocomplete="off"></label>
+        <label class="f" for="source">Link to the original (optional)<input id="source" type="url" autocomplete="off"></label>
+        <label class="f wide" for="topics">Topics, separated by commas (these help people find it)<input id="topics" autocomplete="off"></label>
+        <label class="f wide" for="text">Judgment text<textarea id="text" rows="14" required></textarea></label>
+      </div>
+      <datalist id="courts"><option>Court of Appeal</option><option>High Court</option><option>Magistrates' Court</option><option>Customary Land Appeal Court</option><option>Local Court</option></datalist>
+      <p class="err" id="edit-err" role="alert"></p>
+      <div class="row"><button class="go">Add to collection</button><button type="button" id="skip">Skip this one</button></div>
+    </form>
+    <section><h2 id="count"></h2><ul class="list" id="list"></ul></section>
+  </div>
+</main>
+</body>
+</html>

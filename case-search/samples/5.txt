@@ -1,0 +1,19 @@
+name:Sample Buyer v Sample Vendor
+citation:SAMPLE 5
+court:High Court
+date:2012-11-15
+topics:registered land, sale of land, fixed-term estate, contract, deposit, specific performance, written agreement, house, Honiara
+---
+SAMPLE ONLY. This judgment is made up to show how the site works. It is not a real case and must not be cited.
+
+1. The claimant paid a deposit for a fixed-term estate in registered land and moved into the house. The defendant then sold to someone else for a higher price. The claimant asks the Court to enforce the first sale.
+
+2. The parties signed a one-page note recording the parcel number, the price and the deposit. The defendant says it was only an agreement to negotiate.
+
+3. The note records everything essential: the parties, the land and the price. Both sides then acted on it. It was a binding contract of sale.
+
+4. The second buyer knew the claimant was living in the house and had paid a deposit. He cannot say that he bought without notice of the claimant's interest.
+
+5. Land is not interchangeable with money. Where a binding contract for land is broken, the ordinary remedy is an order that the sale be completed.
+
+6. The defendant must complete the transfer to the claimant once the balance is paid. The later sale is set aside.

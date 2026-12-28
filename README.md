@@ -1,5 +1,7 @@
 # Stoke
 
+> Looking for the Solomon Islands case search? It is a separate app in [case-search](case-search/).
+
 Flashcards that work like Anki, with a daily streak and reminders that keep you coming back. Built for one person: one password, your own data.
 
 ## Run it
