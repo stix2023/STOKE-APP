@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS revlog(id INTEGER PRIMARY KEY, cid INTEGER NOT NULL, 
   prev INTEGER NOT NULL, kind INTEGER NOT NULL, ivl INTEGER NOT NULL, last_ivl INTEGER NOT NULL, stability REAL, difficulty REAL,
   time_ms INTEGER NOT NULL, day INTEGER NOT NULL, imported INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS streak_days(day INTEGER PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS focus(id INTEGER PRIMARY KEY, did INTEGER, ms INTEGER NOT NULL, planned INTEGER NOT NULL, segs TEXT NOT NULL,
+  completed INTEGER NOT NULL, day INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS push_subs(endpoint TEXT PRIMARY KEY, json TEXT NOT NULL, label TEXT, created INTEGER);
 CREATE TABLE IF NOT EXISTS notif_log(day INTEGER NOT NULL, kind TEXT NOT NULL, PRIMARY KEY(day, kind));
 CREATE INDEX IF NOT EXISTS ix_cards_nid ON cards(nid);
@@ -33,7 +35,7 @@ CREATE INDEX IF NOT EXISTS ix_notes_first ON notes(first);
 CREATE INDEX IF NOT EXISTS ix_rev_cid ON revlog(cid);
 CREATE INDEX IF NOT EXISTS ix_rev_day ON revlog(day);
 `;
-const UNDO_TABLES = ['presets', 'decks', 'notetypes', 'notes', 'cards', 'revlog', 'streak_days'];
+const UNDO_TABLES = ['presets', 'decks', 'notetypes', 'notes', 'cards', 'revlog', 'streak_days', 'focus'];
 
 export const DEFAULT_PRESET = {
   newPerDay: 20, reviewsPerDay: 200, learnSteps: '1m 10m', relearnSteps: '10m',
@@ -45,6 +47,7 @@ export const DEFAULT_SETTINGS = {
   tz: null, rollover: 4, learnAhead: 20, goal: 1, theme: 'auto',
   reminderOn: true, reminderTime: '18:00', warnOn: true, warnTime: '21:00', celebrateOn: true,
   quietFrom: '22:30', quietTo: '07:00',
+  focusMin: 25, breakMin: 5, longMin: 15, longEvery: 4, autoBreak: true, autoFocus: false, focusSound: true, focusNotify: true,
 };
 
 function stmt(sql) {

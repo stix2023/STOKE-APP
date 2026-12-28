@@ -10,6 +10,7 @@ import * as Q from './queue.js';
 import * as A from './anki.js';
 import * as S from './stats.js';
 import * as P from './notify.js';
+import * as T from './timer.js';
 import { findCards } from './search.js';
 import { parseSteps } from './sched.js';
 import { renderCard } from './render.js';
@@ -138,11 +139,17 @@ export function createApp() {
   app.put('/api/settings', (req, res) => {
     const cur = D.settings(); const o = { ...cur }; for (const k of Object.keys(D.DEFAULT_SETTINGS)) if (req.body[k] !== undefined) o[k] = req.body[k];
     if (!validTz(o.tz)) throw bad('Unknown time zone'); for (const k of ['reminderTime', 'warnTime', 'quietFrom', 'quietTo']) if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(o[k])) throw bad('Enter times like 18:00');
-    const int = (k, a, b, l) => { o[k] = Math.round(Number(o[k])); if (!(o[k] >= a && o[k] <= b)) throw bad(`${l} must be between ${a} and ${b}`); }; int('goal', 1, 999, 'Daily goal'); int('rollover', 0, 12, 'Start of day'); int('learnAhead', 0, 720, 'Learn-ahead minutes'); if (!['auto', 'light', 'dark'].includes(o.theme)) throw bad('Unknown theme');
+    const int = (k, a, b, l) => { o[k] = Math.round(Number(o[k])); if (!(o[k] >= a && o[k] <= b)) throw bad(`${l} must be between ${a} and ${b}`); }; int('goal', 1, 999, 'Daily goal'); int('rollover', 0, 12, 'Start of day'); int('learnAhead', 0, 720, 'Learn-ahead minutes'); int('focusMin', 1, 180, 'Focus minutes'); int('breakMin', 1, 60, 'Short break minutes'); int('longMin', 1, 120, 'Long break minutes'); int('longEvery', 1, 12, 'Sessions before a long break'); if (!['auto', 'light', 'dark'].includes(o.theme)) throw bad('Unknown theme');
     D.tx(() => { D.setRaw('app', o); Q.updateToday(); }); res.json(D.settings());
   });
   app.post('/api/password', (req, res) => { if (process.env.APP_PASSWORD) throw bad('The password is set by the server’s APP_PASSWORD setting, so change it there'); if (!checkPassword(req.body.current ?? '', D.getRaw('password'))) throw bad('Your current password isn’t right'); if (String(req.body.next || '').length < 8) throw bad('Use at least 8 characters'); D.setRaw('password', hashPassword(req.body.next)); run('DELETE FROM sessions'); signIn(req, res); res.json({ ok: true }); });
   app.post('/api/logout', (req, res) => { run('DELETE FROM sessions WHERE token=?', sha(cookie(req, 'stoke'))); res.clearCookie('stoke'); res.json({ ok: true }); });
+
+  /* ---- Focus timer ---- */
+  app.get('/api/timer', (req, res) => { T.sync(); res.json(T.view()); });
+  app.post('/api/timer/:op', (req, res) => res.json(T.act(req.params.op, req.body || {})));
+  app.get('/api/time', (req, res) => { T.sync(); res.json(T.studyTime(Number(req.query.days) || 0)); });
+  app.delete('/api/time/:id', (req, res) => { T.deleteSession(+req.params.id); res.json({ ok: true }); });
 
   /* ---- Notifications ---- */
   app.get('/api/push', (req, res) => res.json({ key: P.vapid().publicKey, devices: all('SELECT endpoint,label,created FROM push_subs ORDER BY created') }));
@@ -156,7 +163,7 @@ export function createApp() {
 }
 
 /* ---- Backups ---- */
-const PRIVATE = ['password', 'vapid', 'origin'];
+const PRIVATE = ['password', 'vapid', 'origin', 'timer'];
 export function backupZip() {
   const f = path.join(D.dir(), 'export.tmp.db'); D.vacuumInto(f);
   try {

@@ -37,6 +37,10 @@ The server sends reminders, so it has to be running at the time, at an address y
 - You get a daily reminder, a last-chance warning if a streak is at risk, and a message when it grows. Reminders stop once the day counts.
 - History imported from Anki appears in Stats but doesn't add to the streak.
 
+## Focus timer and study time
+
+The Focus page has a Pomodoro timer (25 minutes, then a break; all lengths can be changed). It keeps going while you study or close the app. Study time adds up your timer sessions and any time spent on cards outside them, so nothing is counted twice. Only card reviews count toward the streak.
+
 ## Differences from Anki
 
 Not included: add-ons, syncing with AnkiWeb or Anki's apps, JavaScript inside card templates, LaTeX that needs a TeX install (maths in `\( \)` works), and importing Anki's deck option presets. Scheduling uses FSRS only.
