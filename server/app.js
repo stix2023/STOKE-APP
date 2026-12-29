@@ -13,6 +13,7 @@ import * as P from './notify.js';
 import * as T from './timer.js';
 import * as L from './link.js';
 import * as I from './ai.js';
+import * as F from './docs.js';
 import { findCards } from './search.js';
 import { parseSteps } from './sched.js';
 import { renderCard } from './render.js';
@@ -57,6 +58,7 @@ export function createApp() {
   app.post('/api/media', express.raw({ type: () => true, limit: '100mb' }), (req, res) => { if (!req.body?.length) throw bad('That file is empty'); let n = String(req.query.name || 'file');
     // Two devices may both add an “image.jpg”, so names carry a fingerprint once they sync.
     if (L.linked()) { const x = path.extname(n); n = `${path.basename(n, x)}-${sha(req.body).slice(0, 10)}${x}`; } res.json({ name: A.saveMedia(n, req.body) }); });
+  app.post('/api/docs', express.raw({ type: () => true, limit: '100mb' }), async (req, res) => res.json(await F.addFile(String(req.query.name || 'file'), req.body)));
   app.post('/api/import/apkg', big, (req, res) => res.json(A.importApkg(req.body, { scheduling: req.query.scheduling !== '0', update: req.query.update !== '0' })));
   app.post('/api/restore', big, async (req, res) => { await L.idle(); restore(req.body); res.json({ ok: true }); });
   app.use(json);
@@ -137,7 +139,7 @@ export function createApp() {
   /* ---- Tools, stats, settings ---- */
   app.get('/api/stats', (req, res) => res.json(S.stats(Number(req.query.deck) || null, Number(req.query.days) || 0)));
   app.get('/api/tools/empty-cards', (req, res) => res.json(N.emptyCards()));
-  const unused = () => { const used = new Set(); for (const n of all('SELECT flds FROM notes')) A.mediaRefs(n.flds).forEach((r) => used.add(r)); for (const n of N.notetypes()) A.mediaRefs(n.css + n.templates.map((t) => t.qfmt + t.afmt).join(' ')).forEach((r) => used.add(r)); const files = new Set(fs.readdirSync(D.mediaDir())); return { unused: [...files].filter((f) => !used.has(f) && !f.startsWith('_')), missing: [...used].filter((f) => !files.has(f) && !/^(https?:|data:|\/)/.test(f) && !/%[0-9a-f]{2}/i.test(f)) }; };
+  const unused = () => { const used = new Set(); for (const n of all('SELECT flds FROM notes')) A.mediaRefs(n.flds).forEach((r) => used.add(r)); for (const n of N.notetypes()) A.mediaRefs(n.css + n.templates.map((t) => t.qfmt + t.afmt).join(' ')).forEach((r) => used.add(r)); const files = new Set(fs.readdirSync(D.mediaDir())); const docs = new Set(F.files()); return { unused: [...files].filter((f) => !used.has(f) && (f.startsWith(F.PREFIX) ? !docs.has(f) : !f.startsWith('_'))), missing: [...used].filter((f) => !files.has(f) && !/^(https?:|data:|\/)/.test(f) && !/%[0-9a-f]{2}/i.test(f)) }; };
   app.get('/api/tools/media', (req, res) => res.json(unused()));
   app.post('/api/tools/media/clean', (req, res) => { const u = unused().unused; for (const f of u) fs.rmSync(path.join(D.mediaDir(), f)); res.json({ count: u.length }); });
   app.put('/api/settings', (req, res) => {
@@ -174,6 +176,12 @@ export function createApp() {
   app.post('/api/ai/prompt', (req, res) => res.json({ prompt: I.promptFor(req.body) }));
   app.post('/api/ai/parse', (req, res) => res.json(I.parseCards(req.body.reply, String(req.body.text || ''))));
   app.post('/api/ai/add', (req, res) => res.json(I.addCards(req.body)));
+  app.get('/api/docs', (req, res) => res.json(F.list()));
+  app.post('/api/docs/photos', (req, res) => res.json({ scan: F.addPhotos(String(req.body.name || 'Photos'), I.pics(req.body.images, 30)) }));
+  app.post('/api/docs/scan/:token', async (req, res) => res.json(await F.scanStep(req.params.token, I.transcribe)));
+  app.get('/api/docs/:id', (req, res) => res.json(F.read(+req.params.id, Number(req.query.from) || 1, Number(req.query.to) || Infinity)));
+  app.patch('/api/docs/:id', (req, res) => res.json(F.edit(+req.params.id, req.body)));
+  app.delete('/api/docs/:id', (req, res) => { F.remove(+req.params.id); res.json({ ok: true }); });
   app.post('/api/ai/chat', async (req, res) => res.json(await I.chat(req.body)));
 
   /* ---- Notifications ---- */

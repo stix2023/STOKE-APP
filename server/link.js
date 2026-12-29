@@ -9,10 +9,11 @@ import * as D from './db.js';
 import * as N from './notes.js';
 import * as A from './anki.js';
 import * as P from './notify.js';
+import { files as docFiles } from './docs.js';
 import { merge } from './merge.js';
 import { clock, dayToISO } from './time.js';
 
-const { bad } = N; const SCHEMA = 1;
+const { bad } = N; const SCHEMA = 2; // 2: study files
 export const net = { fetch: (...a) => fetch(...a) };
 const load = () => D.getRaw('link'); const save = (o) => { const l = { ...load(), ...o }; D.setRaw('link', l); return l; };
 export const linked = () => !!load();
@@ -75,7 +76,7 @@ async function doSync() {
 }
 /** Only files that notes use. Names are unique per content once linked, so a name means the same file everywhere. */
 async function media() {
-  const used = new Set(); for (const n of D.all('SELECT flds FROM notes')) A.mediaRefs(n.flds).forEach((x) => used.add(x)); for (const n of N.notetypes()) A.mediaRefs(n.css + n.templates.map((t) => t.qfmt + t.afmt).join(' ')).forEach((x) => used.add(x));
+  const used = new Set(docFiles()); for (const n of D.all('SELECT flds FROM notes')) A.mediaRefs(n.flds).forEach((x) => used.add(x)); for (const n of N.notetypes()) A.mediaRefs(n.css + n.templates.map((t) => t.qfmt + t.afmt).join(' ')).forEach((x) => used.add(x));
   const key = sha([...used].sort().join('\n')); if (!used.size || load()?.media === key) return; const have = new Set(fs.readdirSync(D.mediaDir())); const there = new Set((await call('mediaList')).names); let batch = [], size = 0; let left = 0;
   const flush = async () => { if (batch.length) await call('mediaPut', { files: batch }); batch = []; size = 0; };
   for (const name of used) if (have.has(name) && !there.has(name)) { const b = fs.readFileSync(path.join(D.mediaDir(), name)); if (b.length > 30e6) continue; if (size + b.length > 12e6) await flush(); batch.push({ name, data: b.toString('base64') }); size += b.length; } await flush();

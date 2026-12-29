@@ -53,7 +53,9 @@ Restoring a backup replaces the cards on every connected device. Your password, 
 
 ## Assistant
 
-Makes cards from pasted notes or photos, explains cards while you study, and quizzes you. It uses your own key for Google Gemini, Groq or OpenRouter, which have free plans. Each new card shows the passage it came from, and cards that don't match your notes are switched off until you check them. Without a key, "Use another AI chat" does the same by copy and paste.
+Makes cards from pasted notes or photos, explains cards while you study, and quizzes you. It uses your own key for Google Gemini, Groq or OpenRouter, which have free plans. Under My files you can add PDFs, Word, PowerPoint and text files, or photos of pages. The assistant isn't retrained: before each answer Stoke searches your files on the device, sends the matching passages with your question, and shows which page each point came from. "Only answer from my files" is on by default. Scanned PDFs need Gemini to read them. Files are included in backups and sync.
+
+Each new card shows the passage it came from, and cards that don't match your notes are switched off until you check them. Without a key, "Use another AI chat" does the same by copy and paste.
 
 ## Differences from Anki
 

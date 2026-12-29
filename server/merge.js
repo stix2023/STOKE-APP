@@ -6,6 +6,8 @@ import * as Q from './queue.js';
 import { bad } from './notes.js';
 const { all, get, run, prep, SYNC_TABLES } = D;
 
+/** A copy made by an older version may lack newer tables; leave ours alone then. */
+const shared = () => Object.entries(SYNC_TABLES).filter(([t]) => prep("SELECT 1 x FROM r.sqlite_master WHERE type='table' AND name=?").get(t));
 const cols = (t) => { const theirs = new Set(prep(`PRAGMA r.table_info(${t})`).all().map((c) => c.name)); return prep(`PRAGMA main.table_info(${t})`).all().map((c) => c.name).filter((c) => theirs.has(c)); };
 const at = (side, t, id) => `coalesce((SELECT at FROM ${side}.sync_log WHERE tbl='${t}' AND id=${id}),0)`;
 const APP = "SELECT value v FROM %.settings WHERE key='app'"; const app = (side) => prep(APP.replace('%', side)).get()?.v;
@@ -17,13 +19,13 @@ export function merge(file, { join = false, replace = false } = {}) {
   finally { prep('DETACH r').run(); }
 }
 function takeAll() {
-  for (const t of Object.keys(SYNC_TABLES)) { const c = cols(t).join(','); run(`DELETE FROM main.${t}`); prep(`INSERT INTO main.${t}(${c}) SELECT ${c} FROM r.${t}`).run(); }
+  for (const [t] of shared()) { const c = cols(t).join(','); run(`DELETE FROM main.${t}`); prep(`INSERT INTO main.${t}(${c}) SELECT ${c} FROM r.${t}`).run(); }
   run('DELETE FROM main.sync_log'); prep('INSERT INTO main.sync_log SELECT * FROM r.sync_log').run(); const a = app('r'); if (a) D.setRaw('app', JSON.parse(a)); return true;
 }
 function combine(join) {
   D.exec('CREATE TEMP TABLE IF NOT EXISTS win(tbl TEXT, id INTEGER, PRIMARY KEY(tbl,id)) WITHOUT ROWID; DELETE FROM win;'); let changed = 0; const mine = app('main'), theirs = app('r');
   if (theirs && theirs !== mine && (join || prep(`SELECT ${at('r', 'settings', 0)}>=${at('main', 'settings', 0)} x`).get().x)) { D.setRaw('app', JSON.parse(theirs)); changed++; }
-  for (const [t, k] of Object.entries(SYNC_TABLES)) {
+  for (const [t, k] of shared()) {
     const c = cols(t); const differs = c.map((x) => `m.${x} IS NOT x.${x}`).join(' OR ');
     prep(`INSERT INTO win SELECT '${t}', x.${k} FROM r.${t} x LEFT JOIN main.${t} m ON m.${k}=x.${k} WHERE (m.${k} IS NULL OR ${differs}) AND ${at('r', t, `x.${k}`)}>=${at('main', t, `x.${k}`)}`).run();
     changed += Number(prep(`DELETE FROM main.${t} WHERE ${k} IN (SELECT l.id FROM r.sync_log l WHERE l.tbl='${t}' AND l.del=1 AND l.at>=${at('main', t, 'l.id')})`).run().changes);
@@ -49,7 +51,7 @@ function combine(join) {
     run('DELETE FROM notes WHERE id=?', l);
   }
   D.tracking(false);
-  for (const [t, k] of Object.entries(SYNC_TABLES)) { const c = cols(t).join(','); changed += Number(prep(`INSERT OR REPLACE INTO main.${t}(${c}) SELECT ${c} FROM r.${t} WHERE ${k} IN (SELECT id FROM win WHERE tbl='${t}')`).run().changes); }
+  for (const [t, k] of shared()) { const c = cols(t).join(','); changed += Number(prep(`INSERT OR REPLACE INTO main.${t}(${c}) SELECT ${c} FROM r.${t} WHERE ${k} IN (SELECT id FROM win WHERE tbl='${t}')`).run().changes); }
   prep('INSERT INTO main.sync_log SELECT * FROM r.sync_log WHERE true ON CONFLICT(tbl,id) DO UPDATE SET at=excluded.at,del=excluded.del WHERE excluded.at>=sync_log.at').run();
   D.tracking(true); for (const [id, c] of carry) run('UPDATE cards SET state=?,due=?,ivl=?,stability=?,difficulty=?,step=?,reps=?,lapses=?,last_review=? WHERE id=?', c.state, c.due, c.ivl, c.stability, c.difficulty, c.step, c.reps, c.lapses, c.last_review, id);
   return changed > 0;
@@ -62,6 +64,7 @@ function repair() {
   run('UPDATE decks SET preset=1 WHERE preset NOT IN (SELECT id FROM presets)');
   run('UPDATE cards SET did=odid,odid=0,fpos=0 WHERE odid<>0 AND did NOT IN (SELECT id FROM decks)'); run('UPDATE cards SET did=1 WHERE did NOT IN (SELECT id FROM decks)'); run('UPDATE cards SET odid=1 WHERE odid<>0 AND odid NOT IN (SELECT id FROM decks)');
   for (const d of all("SELECT name FROM decks WHERE name LIKE '%::%'")) N.ensureDeck(d.name.split('::').slice(0, -1).join('::'));
+  run('DELETE FROM docs WHERE id NOT IN (SELECT min(id) FROM docs GROUP BY file)');
   // The same card made separately on two devices: keep the one studied more.
   for (const g of all('SELECT nid,ord FROM cards GROUP BY nid,ord HAVING count(*)>1')) { const [keep, ...rest] = all('SELECT id FROM cards WHERE nid=? AND ord=? ORDER BY reps DESC,id', g.nid, g.ord); for (const x of rest) { run('UPDATE revlog SET cid=? WHERE cid=?', keep.id, x.id); run('DELETE FROM cards WHERE id=?', x.id); } }
   for (const n of all('SELECT id FROM notes WHERE id NOT IN (SELECT nid FROM cards)')) if (!N.generateCards(n.id, 1)) run('DELETE FROM notes WHERE id=?', n.id);

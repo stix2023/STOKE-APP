@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS revlog(id INTEGER PRIMARY KEY, cid INTEGER NOT NULL, 
 CREATE TABLE IF NOT EXISTS streak_days(day INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS focus(id INTEGER PRIMARY KEY, did INTEGER, ms INTEGER NOT NULL, planned INTEGER NOT NULL, segs TEXT NOT NULL,
   completed INTEGER NOT NULL, day INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS docs(id INTEGER PRIMARY KEY, name TEXT NOT NULL, pages INTEGER NOT NULL, chars INTEGER NOT NULL, file TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, added INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS push_subs(endpoint TEXT PRIMARY KEY, json TEXT NOT NULL, label TEXT, created INTEGER);
 CREATE TABLE IF NOT EXISTS notif_log(day INTEGER NOT NULL, kind TEXT NOT NULL, PRIMARY KEY(day, kind));
 -- When each thing last changed or was deleted, so copies on different devices can be merged.
@@ -38,7 +39,7 @@ CREATE INDEX IF NOT EXISTS ix_notes_first ON notes(first);
 CREATE INDEX IF NOT EXISTS ix_rev_cid ON revlog(cid);
 CREATE INDEX IF NOT EXISTS ix_rev_day ON revlog(day);
 `;
-const UNDO_TABLES = ['presets', 'decks', 'notetypes', 'notes', 'cards', 'revlog', 'streak_days', 'focus'];
+const UNDO_TABLES = ['presets', 'decks', 'notetypes', 'notes', 'cards', 'revlog', 'streak_days', 'focus', 'docs'];
 
 export const DEFAULT_PRESET = {
   newPerDay: 20, reviewsPerDay: 200, learnSteps: '1m 10m', relearnSteps: '10m',
@@ -120,7 +121,7 @@ function setupUndo() {
   }
 }
 /* ---- Change tracking for sync ---- */
-export const SYNC_TABLES = { presets: 'id', decks: 'id', notetypes: 'id', notes: 'id', cards: 'id', revlog: 'id', streak_days: 'day', focus: 'id' };
+export const SYNC_TABLES = { presets: 'id', decks: 'id', notetypes: 'id', notes: 'id', cards: 'id', revlog: 'id', streak_days: 'day', focus: 'id', docs: 'id' };
 function setupSync() {
   db.exec("CREATE TEMP TABLE sync_on(v INTEGER); INSERT INTO sync_on VALUES(1); INSERT OR IGNORE INTO sync_meta VALUES('dirty',1);");
   const on = '(SELECT v FROM sync_on)=1'; const dirty = "UPDATE sync_meta SET v=1 WHERE k='dirty' AND v<>1;"; const log = (t, id, del) => `INSERT INTO sync_log(tbl,id,at,del) VALUES('${t}',${id},now_ms(),${del}) ON CONFLICT(tbl,id) DO UPDATE SET at=excluded.at,del=excluded.del;`;
