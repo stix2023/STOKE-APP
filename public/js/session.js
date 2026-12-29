@@ -31,6 +31,6 @@ export function summary(s, { did, filtered, note, dueTomorrow, streak }) {
   const practise = act(async () => { const x = await api(`/custom/${did}`, { body: { kind: 'forgotten', amount: 1 } }); location.hash = `#/study/${x.id}`; });
   return h('div.wrapup', {}, h('div.wrapup-top', {}, ember(true, 112), h('h1', {}, title), h('p', {}, note || line)),
     h('ul.trio', {}, h('li', {}, count(r.cards), h('span', {}, r.cards === 1 ? 'card' : 'cards')), r.pct !== null && h('li', {}, count(r.pct, '%'), h('span', {}, 'remembered')), h('li', {}, h('strong', {}, duration(r.ms)), h('span', {}, 'answering'))),
-    r.missed.length ? h('section.missed', {}, h('h2', {}, r.missed.length === 1 ? 'The one to watch' : 'Hardest this time'), h('ol', {}, r.missed.slice(0, 3).map((m) => h('li', {}, h('span', {}, m.label || 'Card'), h('small', {}, m.n === 1 ? 'missed once' : `missed ${m.n} times`)))), !filtered && h('button.btn.sm', { onclick: practise }, 'Practise what I missed')) : '',
+    r.missed.length ? h('section.hardest', {}, h('h2', {}, r.missed.length === 1 ? 'The one to watch' : 'Hardest this time'), h('ol', {}, r.missed.slice(0, 3).map((m) => h('li', {}, h('span', {}, m.label || 'Card'), h('small', {}, m.n === 1 ? 'missed once' : `missed ${m.n} times`)))), !filtered && h('button.btn.sm', { onclick: practise }, 'Practise what I missed')) : '',
     h('p.ahead', {}, dueTomorrow ? `${plural(dueTomorrow, 'card')} to review tomorrow.` : 'No reviews due tomorrow so far.', streak?.current ? ` Your streak is at ${plural(streak.current, 'day')}.` : ''));
 }
