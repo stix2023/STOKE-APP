@@ -13,6 +13,10 @@ npm start
 
 Open http://localhost:3000. The first start prints a password; you can change it in Settings. To choose your own instead, start with `APP_PASSWORD=something-long npm start`.
 
+## Android app
+
+`android/` builds an app with all of Stoke inside, so a phone needs no server. See `android/README.md`.
+
 ## Get reminders on your phone
 
 The server sends reminders, so it has to be running at the time, at an address your phone can reach over **https**.
