@@ -1,7 +1,7 @@
 // Connecting to the user's Google account: Drive backups, sync between devices, and email.
 import { h, api, act, icon, toast, field, dialog, confirmBox } from './lib.js'; import { copyButton } from './assistant.js';
 const ago = (t) => { if (!t) return 'not yet'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
-const SCRIPT = 'https://github.com/stix2023/Legal_search-Solomon-Islands/blob/HEAD/public/google/Code.gs';
+const SCRIPT = 'https://github.com/stix2023/STOKE-APP/blob/HEAD/public/google/Code.gs';
 export async function googleView(root) {
   const s = await api('/link'); const again = () => googleView(root); const head = h('h1', {}, 'Google Drive, sync and email');
   const connect = (input) => act(async (e) => { e.preventDefault(); toast('Connecting…'); try { await api('/link', { body: { input: input.value } }); toast('Connected to Google'); } finally { await again(); } });
