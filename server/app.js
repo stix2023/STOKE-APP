@@ -14,6 +14,7 @@ import * as T from './timer.js';
 import * as L from './link.js';
 import * as I from './ai.js';
 import * as F from './docs.js';
+import * as H from './phone.js';
 import { findCards } from './search.js';
 import { parseSteps } from './sched.js';
 import { renderCard } from './render.js';
@@ -22,7 +23,7 @@ import { validTz, dayToISO } from './time.js';
 const { all, get, run, undoable } = D; const { bad } = N;
 const root = path.resolve(import.meta.dirname, '..'); const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 export function hashPassword(pw) { const salt = crypto.randomBytes(16).toString('hex'); return `${salt}:${crypto.scryptSync(pw, salt, 32).toString('hex')}`; }
-const checkPassword = (pw, h) => { const [salt, k] = h.split(':'); return crypto.timingSafeEqual(crypto.scryptSync(String(pw), salt, 32), Buffer.from(k, 'hex')); };
+const checkPassword = (pw, h) => { if (!h) return false; const [salt, k] = h.split(':'); return crypto.timingSafeEqual(crypto.scryptSync(String(pw), salt, 32), Buffer.from(k, 'hex')); };
 /** Uses APP_PASSWORD if set; otherwise invents one on first run and returns it to be shown once. */
 export function initPassword() {
   if (process.env.APP_PASSWORD) { const h = D.getRaw('password'); if (!h || !checkPassword(process.env.APP_PASSWORD, h)) { D.setRaw('password', hashPassword(process.env.APP_PASSWORD)); run('DELETE FROM sessions'); } return null; }
@@ -50,7 +51,7 @@ export function createApp() {
     const cut = Date.now() - 15 * 60000; while (fails[0] < cut) fails.shift(); if (fails.length >= 15) throw bad('Too many attempts. Wait 15 minutes and try again.', 429);
     if (!checkPassword(req.body?.password ?? '', D.getRaw('password'))) { fails.push(Date.now()); throw bad('That password isn’t right', 401); } signIn(req, res); res.json({ ok: true });
   });
-  app.use(['/api', '/media'], (req, res, nx) => { const t = cookie(req, 'stoke'); const s = t && get('SELECT * FROM sessions WHERE token=?', sha(t)); if (!s) return res.status(401).json({ error: 'Please sign in' }); if (Date.now() - s.seen > 864e5) run('UPDATE sessions SET seen=? WHERE token=?', Date.now(), s.token); nx(); });
+  app.use(['/api', '/media'], (req, res, nx) => { if (H.signedIn(cookie(req, 'stokeapp'))) return nx(); const t = cookie(req, 'stoke'); const s = t && get('SELECT * FROM sessions WHERE token=?', sha(t)); if (!s) return res.status(401).json({ error: 'Please sign in' }); if (Date.now() - s.seen > 864e5) run('UPDATE sessions SET seen=? WHERE token=?', Date.now(), s.token); nx(); });
   app.get('/media/:name', (req, res) => { res.set({ 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:", 'Cache-Control': 'private, max-age=86400' }); res.sendFile(path.basename(req.params.name), { root: D.mediaDir(), dotfiles: 'deny' }, (e) => { if (e && !res.headersSent) res.status(404).end(); }); });
   const big = express.raw({ type: () => true, limit: '1gb' });
 
@@ -70,6 +71,7 @@ export function createApp() {
   app.post('/api/import/text/preview', (req, res) => { const p = A.parseText(String(req.body.text || ''), req.body.separator); res.json({ ...p, count: p.rows.length, rows: p.rows.slice(0, 5) }); });
   app.post('/api/import/text', (req, res) => res.json(A.importText(String(req.body.text || ''), req.body)));
 
+  H.routes(app);
   /* ---- Home ---- */
   app.get('/api/home', (req, res) => {
     const t = Q.deckTree();
@@ -185,7 +187,7 @@ export function createApp() {
   app.post('/api/ai/chat', async (req, res) => res.json(await I.chat(req.body)));
 
   /* ---- Notifications ---- */
-  app.get('/api/push', (req, res) => res.json({ key: P.vapid().publicKey, devices: all('SELECT endpoint,label,created FROM push_subs ORDER BY created') }));
+  app.get('/api/push', (req, res) => res.json(H.phone.on ? { devices: H.notifying() ? [{ endpoint: 'phone', label: 'This phone' }] : [] } : { key: P.vapid().publicKey, devices: all('SELECT endpoint,label,created FROM push_subs ORDER BY created') }));
   app.post('/api/push', (req, res) => { const s = req.body.sub; let u; try { u = new URL(s.endpoint); } catch { throw bad('Bad subscription'); } if (u.protocol !== 'https:' || !s.keys?.p256dh || !s.keys?.auth) throw bad('Bad subscription'); run('INSERT INTO push_subs VALUES(?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET json=excluded.json,label=excluded.label', s.endpoint, JSON.stringify(s), String(req.body.label || 'Device').slice(0, 80), Date.now()); if (req.secure) D.setRaw('origin', `https://${req.headers.host}`); res.json({ ok: true }); });
   app.post('/api/push/remove', (req, res) => { run('DELETE FROM push_subs WHERE endpoint=?', String(req.body.endpoint)); res.json({ ok: true }); });
   app.post('/api/push/test', async (req, res) => { const s = Q.streakInfo(); const r = await P.push({ title: 'Reminders are working', body: s.current ? `You’re on a ${s.current}-day streak.` : 'We’ll nudge you when it’s time to study.', tag: 'test', url: '/#/streak' }); if (!r.devices) throw bad('No devices are set up for notifications yet'); if (!r.sent) throw bad(`The notification couldn’t be delivered (${r.error || 'the device has unsubscribed; turn it on again'})`, 502); res.json(r); });
@@ -196,7 +198,7 @@ export function createApp() {
 }
 
 /* ---- Backups ---- */
-const PRIVATE = ['password', 'vapid', 'origin', 'timer', 'link', 'oldlink', 'ai'];
+const PRIVATE = ['password', 'vapid', 'origin', 'timer', 'link', 'oldlink', 'ai', 'phonenotify'];
 export function backupZip({ media = true } = {}) {
   const f = path.join(D.dir(), 'export.tmp.db'); D.vacuumInto(f);
   try {

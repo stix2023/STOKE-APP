@@ -34,10 +34,11 @@ export function settle() {
   });
 }
 let handle = null;
-export function arm() { clearTimeout(handle); const t = load(); if (!t.since) return; handle = setTimeout(sync, Math.max(0, Math.min(t.planned - doneMs(t), 2 ** 31 - 1)) + 50); handle.unref(); }
-export function sync() {
+export function arm() { clearTimeout(handle); const t = load(); if (!t.since) return; handle = setTimeout(() => sync(), Math.max(0, Math.min(t.planned - doneMs(t), 2 ** 31 - 1)) + 50); handle.unref(); }
+/** `quiet`: when starting up, a session that ended long ago isn't news. */
+export function sync({ quiet = false } = {}) {
   const ended = settle(); arm(); const e = ended.at(-1);
-  if (e && settings().focusNotify) {
+  if (e && !quiet && settings().focusNotify) {
     const n = settings(); const mins = { focus: n.focusMin, short: n.breakMin, long: n.longMin }[e.next];
     push(e.phase === 'focus' ? { title: 'Focus session done', body: e.auto ? `Your ${mins}-minute break has started.` : `Take a ${mins}-minute break when you’re ready.`, tag: 'focus', url: '/#/focus' } : { title: 'Break’s over', body: e.auto ? `Your next ${mins}-minute session has started.` : 'Ready for the next session?', tag: 'focus', url: '/#/focus' }, { ttl: 300 }).catch((x) => console.error('Push failed:', x.message));
   }

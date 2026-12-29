@@ -11,6 +11,8 @@ export function h(spec, props, ...kids) {
   if (tag === 'select' && props.value != null) el.value = String(props.value);
   return el;
 }
+/** True inside the Android app, where Android looks after notifications and signing in. */
+export const APP = /StokeApp\//.test(navigator.userAgent);
 export const $app = document.getElementById('app');
 export const S = { settings: null, streak: null, undo: null };
 

@@ -7,6 +7,8 @@ import { computeStreak, isMilestone } from './streak.js';
 
 /** Lets the Google link refresh first, so a day finished on another device isn't nagged about. */
 export const before = { remind: async () => {} };
+/** Set when the Android app runs this server: it shows notifications itself. */
+export const local = { show: null };
 import { streakInfo, deckTree, totals } from './queue.js';
 
 export const sender = { send: (sub, body, opts) => webpush.sendNotification(sub, body, opts) };
@@ -31,8 +33,8 @@ export function dueReminder({ minute, rollover, settings: s, streak, sent, waiti
   return null;
 }
 /** The reminders of the next month, assuming no more studying. Email uses this, so it works while this server is off. */
-export function upcoming(days = 32) {
-  const s = settings(); if (!s.tz) return []; const info = streakInfo(); const c = totals(deckTree()); const out = []; const now = clock.now(); const st = { ...s, reminderOn: s.emailReminder, warnOn: s.emailWarn };
+export function upcoming(days = 32, on = null) {
+  const s = settings(); if (!s.tz) return []; const info = streakInfo(); const c = totals(deckTree()); const out = []; const now = clock.now(); const st = { ...s, reminderOn: s.emailReminder, warnOn: s.emailWarn, ...on };
   for (let d = info.today; d < info.today + days; d++) {
     const k = d === info.today ? info : { ...info, ...computeStreak(info.days, d), today: d, todayCount: 0 };
     for (const [on, time] of [[st.reminderOn, s.reminderTime], [st.warnOn, s.warnTime]]) {
@@ -44,6 +46,7 @@ export function upcoming(days = 32) {
   return out;
 }
 export async function push(payload, { ttl = 3 * 3600 } = {}) {
+  if (local.show) return local.show(payload);
   const v = vapid(); const subs = all('SELECT * FROM push_subs'); let ok = 0; let error = null;
   await Promise.all(subs.map(async (s) => {
     try {

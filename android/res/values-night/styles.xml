@@ -1,0 +1,2 @@
+<resources><color name="page">#10172a</color><color name="ink">#e8ecf7</color>
+<style name="App" parent="android:Theme.Material.NoActionBar"><item name="android:windowBackground">@color/page</item><item name="android:colorAccent">#c5d3ff</item></style></resources>

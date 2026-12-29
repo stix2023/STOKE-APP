@@ -1,0 +1,94 @@
+package io.github.stix2023.stoke;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.*;
+import android.content.pm.*;
+import android.content.res.Configuration;
+import android.net.Uri;
+import android.os.*;
+import android.provider.Settings;
+import android.util.Log;
+import android.view.*;
+import android.webkit.*;
+import android.widget.*;
+import java.io.*;
+import java.net.*;
+import org.json.JSONObject;
+
+/** One window showing Stoke's own pages. */
+public class Main extends Activity implements Engine.Listener {
+  static volatile boolean visible; private static final int NOTIFY = 1, MIC = 2, PICK = 3, SAVE = 4;
+  private FrameLayout root; private WebView web; private LinearLayout cover; private TextView note; private Button again; private ValueCallback<Uri[]> picking; private PermissionRequest mic; private String saving, loadedFor, go; private boolean dark;
+
+  @Override public void onCreate(Bundle b) {
+    super.onCreate(b); dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES; go = b != null ? b.getString("at") : route(getIntent()); if (b != null) saving = b.getString("saving"); root = new FrameLayout(this); setContentView(root);
+    if (Build.VERSION.SDK_INT >= 30) { getWindow().setDecorFitsSystemWindows(false); root.setOnApplyWindowInsetsListener((v, i) -> { android.graphics.Insets s = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime()); v.setPadding(s.left, s.top, s.right, s.bottom); return WindowInsets.CONSUMED; }); }
+    cover(); look(); PackageInfo p = WebView.getCurrentWebViewPackage(); int v = 0; try { v = Integer.parseInt(p.versionName.split("\\.")[0]); } catch (Exception e) { /* unknown, so try */ }
+    if (p == null || (v > 0 && v < 90)) { note.setText("Stoke needs a newer version of “Android System WebView”. Update it in the Play Store, then open Stoke again."); again.setText("Open the Play Store"); again.setVisibility(View.VISIBLE); again.setOnClickListener(x -> open(Uri.parse("market://details?id=" + (p == null ? "com.google.android.webview" : p.packageName)))); return; }
+    web(); Engine.listen(this);
+  }
+  private void cover() {
+    int d = (int) getResources().getDisplayMetrics().density; cover = new LinearLayout(this); cover.setOrientation(LinearLayout.VERTICAL); cover.setGravity(Gravity.CENTER); cover.setPadding(32 * d, 0, 32 * d, 0); cover.setBackgroundColor(getColor(R.color.page));
+    ImageView i = new ImageView(this); i.setImageResource(R.drawable.flame); cover.addView(i, 180 * d, 180 * d); note = new TextView(this); note.setTextColor(getColor(R.color.ink)); note.setTextSize(17); note.setGravity(Gravity.CENTER); note.setText("Starting Stoke…"); cover.addView(note);
+    again = new Button(this); again.setText("Try again"); again.setVisibility(View.GONE); again.setOnClickListener(x -> { note.setText("Starting Stoke…"); again.setVisibility(View.GONE); Engine.retry(this); }); LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.topMargin = 20 * d; cover.addView(again, l); root.addView(cover, -1, -1);
+  }
+  private void web() {
+    web = new WebView(this); web.setBackgroundColor(getColor(R.color.page)); WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setMediaPlaybackRequiresUserGesture(false); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setUserAgentString(s.getUserAgentString() + " StokeApp/1"); root.addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
+    web.setWebViewClient(new WebViewClient() {
+      @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r) { if (r.getUrl().toString().startsWith(Engine.URL + "/")) return false; if (r.isForMainFrame()) open(r.getUrl()); return true; }
+      @Override public void onPageFinished(WebView w, String u) { if (u.startsWith(Engine.URL)) cover.setVisibility(View.GONE); }
+      @Override public void onReceivedError(WebView w, WebResourceRequest r, WebResourceError e) { if (r.isForMainFrame()) { cover.setVisibility(View.VISIBLE); loadedFor = null; Engine.start(Main.this); } }
+      @Override public boolean onRenderProcessGone(WebView w, RenderProcessGoneDetail d) { Log.w(Engine.TAG, "Page process ended, crash=" + d.didCrash()); go = at(); root.removeView(w); w.destroy(); loadedFor = null; web(); cover.setVisibility(View.VISIBLE); if (visible) Engine.start(Main.this); return true; }
+    });
+    web.setWebChromeClient(new WebChromeClient() {
+      @Override public boolean onConsoleMessage(ConsoleMessage m) { if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR) Log.w(Engine.TAG, "Page: " + m.message() + " " + m.sourceId() + ":" + m.lineNumber()); return true; }
+      @Override public boolean onShowFileChooser(WebView w, ValueCallback<Uri[]> cb, FileChooserParams p) {
+        if (picking != null) picking.onReceiveValue(null); picking = cb; String[] t = p.getAcceptTypes(); String type = t.length == 1 && t[0].matches("(image|audio|video)/\\*") ? t[0] : "*/*"; // Android knows few of the other endings, so offer every file
+        try { startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE), PICK); return true; } catch (ActivityNotFoundException e) { picking = null; toast("No app on this phone can choose files"); return false; }
+      }
+      @Override public void onPermissionRequest(PermissionRequest r) {
+        boolean ours = r.getOrigin().toString().startsWith(Engine.URL) && r.getResources().length == 1 && r.getResources()[0].equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE); if (!ours) { r.deny(); return; }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) r.grant(r.getResources()); else { mic = r; requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, MIC); }
+      }
+    });
+    web.setDownloadListener((u, ua, cd, mime, len) -> { if (!u.startsWith(Engine.URL + "/api/")) return; saving = u; java.util.regex.Matcher m = java.util.regex.Pattern.compile("filename=\"?([^\";]+)").matcher(cd == null ? "" : cd); try { startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, m.find() ? m.group(1) : "stoke-export"), SAVE); } catch (ActivityNotFoundException e) { toast("No app on this phone can save files"); } });
+  }
+
+  /* ---- The engine ---- */
+  @Override public void ready() {
+    if (web == null || isDestroyed()) return; String c = Engine.cookie(); if (c.equals(loadedFor)) { cover.setVisibility(View.GONE); return; }
+    if (loadedFor != null) go = at(); loadedFor = c; android.webkit.CookieManager.getInstance().setCookie(Engine.URL, c + "; Path=/; HttpOnly; SameSite=Strict", ok -> { if (web == null) return; String u = Engine.URL + "/" + (go == null ? "" : go); go = null; if (u.split("#")[0].equals(String.valueOf(web.getUrl()).split("#")[0])) { web.loadUrl(u); web.reload(); } else web.loadUrl(u); });
+  }
+  @Override public void failed(String why) { cover.setVisibility(View.VISIBLE); note.setText("Stoke couldn’t start.\n\n" + (why == null ? "" : why.length() > 500 ? why.substring(why.length() - 500) : why)); again.setVisibility(View.VISIBLE); }
+  @Override public void message(JSONObject m) {
+    if (m.has("dark")) { dark = m.optBoolean("dark"); look(); }
+    if ("notifications".equals(m.optString("ask"))) { if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !(Notes.prefs(this).getBoolean("asked", false) && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) { Notes.prefs(this).edit().putBoolean("asked", true).apply(); requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, NOTIFY); } else startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())); }
+  }
+  private void look() {
+    int c = dark ? 0xff10172a : 0xfff2f4f9; root.setBackgroundColor(c); Window w = getWindow(); if (Build.VERSION.SDK_INT < 35) { w.setStatusBarColor(c); w.setNavigationBarColor(c); }
+    if (Build.VERSION.SDK_INT >= 30) { int f = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS; w.getInsetsController().setSystemBarsAppearance(dark ? 0 : f, f); } else w.getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+  }
+
+  /* ---- Android events ---- */
+  private static String route(Intent i) { String g = i == null ? null : i.getStringExtra("go"); return g != null && g.matches("/#/[a-z]*") ? g.substring(1) : null; }
+  private String at() { String u = web == null ? null : web.getUrl(); int h = u == null ? -1 : u.indexOf('#'); return h < 0 ? null : u.substring(h); }
+  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); String g = route(i); if (g == null) return; if (loadedFor != null && web != null) web.evaluateJavascript("location.hash='" + g + "'", null); else go = g; }
+  @Override protected void onStart() { super.onStart(); visible = true; if (web == null) return; web.onResume(); Engine.start(this); Notes.allowed(this); }
+  @Override protected void onResume() { super.onResume(); Notes.allowed(this); }
+  @Override protected void onStop() { super.onStop(); visible = false; if (web != null) web.onPause(); Engine.send("{\"hidden\":true}"); }
+  @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("at", at()); b.putString("saving", saving); }
+  @Override protected void onDestroy() { super.onDestroy(); if (web != null) { Engine.listen(null); root.removeView(web); web.destroy(); web = null; } }
+  @Override public void onBackPressed() { String a = at(); if (web != null && web.canGoBack() && a != null && !a.equals("#/")) web.goBack(); else moveTaskToBack(true); }
+  @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) { boolean ok = r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED; if (code == NOTIFY) Notes.allowed(this); if (code == MIC && mic != null) { if (ok) mic.grant(mic.getResources()); else mic.deny(); mic = null; } }
+  @Override protected void onActivityResult(int code, int result, Intent d) {
+    if (code == PICK && picking != null) { Uri[] u = null; if (result == RESULT_OK && d != null) { ClipData c = d.getClipData(); if (c != null) { u = new Uri[c.getItemCount()]; for (int i = 0; i < u.length; i++) u[i] = c.getItemAt(i).getUri(); } else if (d.getData() != null) u = new Uri[] { d.getData() }; } picking.onReceiveValue(u); picking = null; }
+    if (code == SAVE && saving != null) { String from = saving; saving = null; if (result == RESULT_OK && d != null && d.getData() != null) save(from, d.getData()); }
+  }
+  private void save(String from, Uri to) {
+    final ContentResolver cr = getContentResolver(); toast("Saving…");
+    new Thread(() -> { String msg = "Saved"; try { HttpURLConnection h = (HttpURLConnection) new URL(from).openConnection(); h.setRequestProperty("Cookie", Engine.cookie()); if (h.getResponseCode() != 200) throw new IOException("HTTP " + h.getResponseCode()); try (InputStream in = h.getInputStream(); OutputStream o = cr.openOutputStream(to, "wt")) { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) o.write(b, 0, n); } } catch (Exception e) { Log.e(Engine.TAG, "Save", e); msg = "That file couldn’t be saved"; } final String t = msg; runOnUiThread(() -> toast(t)); }).start();
+  }
+  private void open(Uri u) { String s = u.getScheme(); if (!"https".equals(s) && !"http".equals(s) && !"mailto".equals(s) && !"market".equals(s)) return; try { startActivity(new Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (ActivityNotFoundException e) { toast("No app on this phone can open that link"); } }
+  private void toast(String t) { Toast.makeText(this, t, Toast.LENGTH_LONG).show(); }
+}

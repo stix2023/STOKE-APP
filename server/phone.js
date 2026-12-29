@@ -1,0 +1,58 @@
+// The link between this server and the Android app that runs it (see android/). The app starts the server as a child
+// process and passes STOKE_APP, a secret made fresh each time. Messages go out as "@stoke {json}" lines on stdout and
+// come in as JSON lines on stdin. Reminders are written to alarms.json, so Android can show them while this is not running.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import * as D from './db.js';
+import * as P from './notify.js';
+import * as T from './timer.js';
+import * as L from './link.js';
+import { clock } from './time.js';
+
+export const token = process.env.STOKE_APP || ''; delete process.env.STOKE_APP;
+export const phone = { on: !!token, allowed: false, out: (line) => process.stdout.write(line) };
+export const say = (o) => phone.out(`@stoke ${JSON.stringify(o)}\n`);
+export function signedIn(value) { const a = Buffer.from(String(value || '')); const b = Buffer.from(token); return !!token && a.length === b.length && crypto.timingSafeEqual(a, b); }
+
+export const wanted = () => D.getRaw('phonenotify') !== false;
+export const notifying = () => phone.on && phone.allowed && wanted();
+export const state = () => ({ on: notifying(), allowed: phone.allowed });
+export function choose(on) { D.setRaw('phonenotify', !!on); if (on && !phone.allowed) say({ ask: 'notifications' }); alarms(); return state(); }
+
+/** What Android should show later if nothing else happens. */
+export function planned() {
+  if (!wanted()) return []; const s = D.settings(); const out = P.upcoming(32, { reminderOn: s.reminderOn, warnOn: s.warnOn }).map((x) => ({ ...x, tag: 'streak', url: '/' }));
+  const t = T.view(); if (t.running && s.focusNotify) { const at = clock.now() + t.left; out.push({ key: `focus:${Math.round(at / 5000)}`, at, tag: 'focus', url: '/#/focus', ...(t.phase === 'focus' ? { title: 'Focus session done', body: 'Time for a break.' } : { title: 'Break’s over', body: 'Ready for the next session?' }) }); }
+  return out.sort((a, b) => a.at - b.at);
+}
+let last = '';
+export function alarms() {
+  if (!phone.on || !D.dir()) return; const f = path.join(D.dir(), 'alarms.json'); const s = JSON.stringify(planned()); if (s === last && fs.existsSync(f)) return;
+  fs.writeFileSync(`${f}.new`, s); fs.renameSync(`${f}.new`, f); last = s; say({ alarms: true });
+}
+/** Asked by the app when an alarm goes off: is this one still worth showing? Checks other devices first. */
+export async function due(key) {
+  if (!/^\d+:/.test(key)) return { show: planned().find((x) => x.key === key) || null };
+  const kind = key.split(':')[1]; await P.before.remind(); alarms();
+  return { show: planned().find((x) => x.key.endsWith(`:${kind}`) && x.at <= clock.now() + 120000 && x.at > clock.now() - 2 * 3600000) || null };
+}
+let queued = null;
+const soon = () => { clearTimeout(queued); queued = setTimeout(() => { try { alarms(); } catch (e) { console.error('Alarms failed:', e.message); } }, 400); queued.unref(); };
+export function routes(app) {
+  if (!phone.on) return;
+  app.use('/api', (req, res, nx) => { if (req.method !== 'GET') res.on('finish', soon); nx(); });
+  app.get('/api/phone', (req, res) => res.json(state()));
+  app.post('/api/phone/notify', (req, res) => res.json(choose(req.body.on)));
+  app.post('/api/phone/look', (req, res) => { say({ dark: !!req.body.dark }); res.json({ ok: true }); });
+  app.get('/api/phone/due', async (req, res) => res.json(await due(String(req.query.key || ''))));
+}
+export function heard(line) {
+  let m; try { m = JSON.parse(line); } catch { return; } if (typeof m.allowed === 'boolean') { phone.allowed = m.allowed; soon(); }
+  if (m.hidden) { alarms(); if (L.linked() && D.isDirty()) L.sync().catch(() => {}).finally(soon); }
+}
+/** `stop` runs when the app goes away: Android may end it without warning, which closes our stdin. */
+export function start(stop) {
+  if (!phone.on) return; let buf = ''; process.stdin.setEncoding('utf8'); process.stdin.on('data', (d) => { buf += d; const l = buf.split('\n'); buf = l.pop(); l.forEach(heard); }); process.stdin.on('end', stop); process.stdin.on('error', stop);
+  alarms(); setInterval(soon, 60000).unref(); say({ ready: true });
+}
