@@ -51,7 +51,7 @@ export const DEFAULT_SETTINGS = {
   tz: null, rollover: 4, learnAhead: 20, goal: 1, theme: 'auto',
   reminderOn: true, reminderTime: '18:00', warnOn: true, warnTime: '21:00', celebrateOn: true,
   quietFrom: '22:30', quietTo: '07:00', tone: 'playful', emailReminder: true, emailWarn: true,
-  focusMin: 25, breakMin: 5, longMin: 15, longEvery: 4, autoBreak: true, autoFocus: false, focusSound: true, focusNotify: true,
+  focusMin: 25, breakMin: 5, longMin: 15, longEvery: 4, autoBreak: true, autoFocus: false, focusSound: true, focusNotify: true, swipe: true, haptics: true, welcomed: false,
 };
 
 function stmt(sql) {

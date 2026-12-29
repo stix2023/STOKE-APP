@@ -1,5 +1,6 @@
 import { h, api, act, S, icon, ember, weekStrip, plural, menu, prompt, confirmBox, dialog, toast, undoToast, field, undo } from './lib.js';
 import { deckOptionsDialog } from './options.js';
+import { sampleList } from './welcome.js';
 
 export async function loadHome() { const d = await api('/home'); S.settings = d.settings; S.streak = d.streak; S.undo = d.undo; S.decks = d.decks; return d; }
 const collapsed = new Set(JSON.parse(localStorage.getItem('collapsed') || '[]'));
@@ -26,7 +27,7 @@ export async function home(root) {
   };
   walk(null, 0); const empty = d.decks.every((k) => !k.total); const due = d.decks.filter((k) => !k.parent).reduce((a, k) => a + k.new + k.learn + k.review, 0);
   root.replaceChildren(streakHero(d.streak), h('section', {}, h('div.head', {}, h('h1', {}, 'Decks'), h('span.sp'), S.undo && h('button.btn', { onclick: act(async () => { await undo(); reload(); }), title: `Undo ${S.undo.toLowerCase()}` }, icon('undo'), 'Undo'), h('button.btn', { onclick: act(async () => { const n = await prompt('New deck', { label: 'Deck name', yes: 'Create deck', hint: 'Use :: to put a deck inside another, like Law::Contract' }); if (n) { await api('/decks', { body: { name: n } }); reload(); } }) }, icon('plus'), 'New deck'), h('button.icon.box', { 'aria-label': 'More', onclick: (e) => menu(e.currentTarget, [['Import cards', () => { location.hash = '#/import'; }], ['Export or back up', () => { location.hash = '#/import'; }], ['Custom study from a search', () => filteredDialog(null, reload)], ['Note types', () => { location.hash = '#/types'; }]]) }, icon('more'))),
-    empty ? h('div.panel.empty-state', {}, h('h2', {}, 'Add your first cards'), h('p', {}, 'Write your own, or bring your decks over from Anki with their review history.'), h('div.row', {}, h('a.btn.primary', { href: '#/add' }, 'Add a card'), h('a.btn', { href: '#/import' }, 'Import from Anki'))) : '',
+    empty ? h('div.panel.empty-state', {}, h('h2', {}, 'Add your first cards'), h('p', {}, 'Write your own, or bring your decks over from Anki with their review history.'), h('div.row', {}, h('a.btn.primary', { href: '#/add' }, 'Add a card'), h('a.btn', { href: '#/import' }, 'Import from Anki'), h('button.btn', { onclick: () => dialog('Try a ready-made deck', (close) => { const box = h('div'); sampleList((to) => { close(); location.hash = to; }).then((l) => box.replaceChildren(l), (e) => toast(e.message, { error: true })); return box; }) }, 'Try a ready-made deck'))) : '',
     h('div.panel.flush', {}, h('table.decks', {}, h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Deck'), h('th.n', { scope: 'col' }, 'New'), h('th.n', { scope: 'col' }, 'Learning'), h('th.n', { scope: 'col' }, 'Review'), h('td'))), h('tbody', {}, rows))), !empty && h('p.muted.small', {}, due ? `${plural(due, 'card')} waiting. You’ve reviewed ${d.streak.todayCount} today.` : `Nothing waiting. You’ve reviewed ${plural(d.streak.todayCount, 'card')} today.`)));
 }
 function deckMenu(btn, k, reload) {

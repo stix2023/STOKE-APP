@@ -77,7 +77,7 @@ export function cardView(cid) {
   const n = get('SELECT * FROM notes WHERE id=?', c.nid); const nt = notetype(n.ntid); const deck = get('SELECT name FROM decks WHERE id=?', c.odid || c.did)?.name ?? '';
   const tpl = nt.templates[nt.cloze ? 0 : c.ord] ?? nt.templates[0]; const cfg = homeCfg(c); const o = outcomes(c, cfg, elapsedOf(c)); const pv = previewOnly(c);
   const r = renderCard({ nt, tpl, ord: c.ord, fields: fieldMap(nt, n.flds), special: { Tags: n.tags.trim(), Deck: deck, Subdeck: deck.split('::').pop(), Card: tpl.name, Type: nt.name, CardFlag: c.flag ? `flag${c.flag}` : '' } });
-  return { id: c.id, nid: c.nid, state: c.state, flag: c.flag, marked: / marked /i.test(n.tags), deck, css: nt.css, ord: c.ord, ...r,
+  return { id: c.id, nid: c.nid, state: c.state, flag: c.flag, marked: / marked /i.test(n.tags), label: (n.sfld || n.first || '').slice(0, 140), deck, css: nt.css, ord: c.ord, ...r,
     preview: pv, intervals: pv ? { 1: 'again', 2: '', 3: '', 4: 'done' } : { 1: human(o[1]), 2: human(o[2]), 3: human(o[3]), 4: human(o[4]) },
     autoplay: cfg.autoplay, showTimer: cfg.showTimer, maxAnswerSecs: cfg.maxAnswerSecs };
 }
@@ -87,8 +87,8 @@ export function next(did, forceCard = null) {
   const res = { deck: { id: root.id, name: root.name, filtered: root.filtered, description: root.description }, counts: root.counts, card: cid ? cardView(cid) : null };
   if (!cid) {
     const ids = subtree(did).map((d) => d.id); const t = today();
-    const x = get(`SELECT sum(state IN (1,3) AND ${live(t)}) l, min(CASE WHEN state IN (1,3) AND ${live(t)} THEN due END) at, sum(state=0 AND ${live(t)}) n, sum(state=2 AND due<=${t} AND ${live(t)}) r, sum(buried>=${t} AND suspended=0) b, count(*) total FROM cards c WHERE did IN (${ids})`);
-    res.finished = { nextLearnAt: x.l ? x.at : null, moreNew: x.n || 0, moreReviews: x.r || 0, buried: x.b || 0, total: x.total };
+    const x = get(`SELECT sum(state IN (1,3) AND ${live(t)}) l, min(CASE WHEN state IN (1,3) AND ${live(t)} THEN due END) at, sum(state=0 AND ${live(t)}) n, sum(state=2 AND due<=${t} AND ${live(t)}) r, sum(buried>=${t} AND suspended=0) b, sum(state=2 AND due<=${t + 1} AND suspended=0) tm, count(*) total FROM cards c WHERE did IN (${ids})`);
+    res.finished = { nextLearnAt: x.l ? x.at : null, moreNew: x.n || 0, moreReviews: x.r || 0, buried: x.b || 0, dueTomorrow: x.tm || 0, total: x.total };
   }
   return res;
 }
