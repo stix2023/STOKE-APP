@@ -57,8 +57,8 @@ function readSource(files) {
   if (!bytes) throw bad('That file isn’t an Anki deck package');
   const tmp = path.join(os.tmpdir(), `stoke-${crypto.randomUUID()}.db`); fs.writeFileSync(tmp, bytes);
   try {
-    if (modern) { // Anki's private "unicase" collation doesn't exist here; swap it in our temporary copy.
-      const fix = new DatabaseSync(tmp); fix.exec("PRAGMA writable_schema=ON; UPDATE sqlite_master SET sql=replace(sql,'COLLATE unicase','COLLATE NOCASE'); PRAGMA writable_schema=OFF;"); fix.close();
+    if (modern) { // Anki's private "unicase" collation doesn't exist here; swap it in our temporary copy. Node 24 guards the schema by default.
+      const fix = new DatabaseSync(tmp, { defensive: false }); fix.exec("PRAGMA writable_schema=ON; UPDATE sqlite_master SET sql=replace(sql,'COLLATE unicase','COLLATE NOCASE'); PRAGMA writable_schema=OFF;"); fix.close();
     }
     const s = new DatabaseSync(tmp); const a = (q) => s.prepare(q).all(); const nts = new Map(); const decks = new Map();
     const crt = s.prepare('SELECT crt FROM col').get().crt;
