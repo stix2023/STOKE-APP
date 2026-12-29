@@ -45,14 +45,13 @@ The server sends reminders, so it has to be running at the time, at an address y
 
 The Focus page has a Pomodoro timer (25 minutes, then a break; all lengths can be changed). It keeps going while you study or close the app. Study time adds up your timer sessions and any time spent on cards outside them, so nothing is counted twice. Only card reviews count toward the streak.
 
-## Google Drive, sync and email
+## Backup and sync
 
-There are two ways to connect, both under Settings → Google Drive, sync and email. Each keeps the last 14 daily backups in your Drive and combines changes between devices; for anything changed on both, the later change wins.
+Settings → Backup and sync → Sign in with Google. Enter a short code on Google's page and choose your account. Stoke then keeps the last 14 daily backups in Drive and combines changes between devices; for anything changed on both, the later change wins. It can only reach files it made itself. Restoring a backup replaces the cards on every connected device. Your password, assistant key and connection code are never uploaded.
 
-- **Sign in with Google.** Enter a short code on Google's page and choose your account. Stoke can only reach files it made itself. Whoever runs Stoke first registers it with Google, once; the page lists the steps. The registration can also be given as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, or as a `google-client.json` file holding `{"id": "...", "secret": "..."}`.
-- **A script in your Google account** (`public/google/Code.gs`). It takes longer to set up, and can also email you reminders while Stoke is closed.
+Whoever runs Stoke first registers it with Google, once. The button leads to the steps until that is done. The registration can also be given as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, or as a `google-client.json` file holding `{"id": "...", "secret": "..."}`.
 
-Restoring a backup replaces the cards on every connected device. Your password, assistant key and connection code are never uploaded.
+Connections made earlier with the script in `public/google/Code.gs` keep working, and are the only ones that send email reminders.
 
 ## Assistant
 

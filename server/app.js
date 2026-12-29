@@ -16,7 +16,6 @@ import * as I from './ai.js';
 import * as F from './docs.js';
 import * as H from './phone.js';
 import * as G from './gdrive.js';
-import * as M from './samples.js';
 import { findCards } from './search.js';
 import { parseSteps } from './sched.js';
 import { renderCard } from './render.js';
@@ -81,9 +80,6 @@ export function createApp() {
   });
   app.get('/api/streak', (req, res) => res.json(Q.streakInfo()));
   app.post('/api/undo', (req, res) => { const u = D.undo(); if (!u) throw bad('Nothing to undo'); res.json({ ...u, undo: D.undoLabel() }); });
-
-  app.get('/api/samples', (req, res) => res.json(M.list()));
-  app.post('/api/samples/:key', (req, res) => res.json(M.add(req.params.key)));
 
   /* ---- Studying ---- */
   app.get('/api/study/:did', (req, res) => res.json({ ...Q.next(+req.params.did, Number(req.query.card) || null), undo: D.undoLabel() }));
