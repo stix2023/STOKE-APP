@@ -76,6 +76,7 @@ public class Main extends Activity implements Engine.Listener {
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); String g = route(i); if (g == null) return; if (loadedFor != null && web != null) web.evaluateJavascript("location.hash='" + g + "'", null); else go = g; }
   @Override protected void onStart() { super.onStart(); visible = true; if (web == null) return; web.onResume(); Engine.start(this); Notes.allowed(this); }
   @Override protected void onResume() { super.onResume(); Notes.allowed(this); }
+  @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) look(); }
   @Override protected void onStop() { super.onStop(); visible = false; if (web != null) web.onPause(); Engine.send("{\"hidden\":true}"); }
   @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("at", at()); b.putString("saving", saving); }
   @Override protected void onDestroy() { super.onDestroy(); if (web != null) { Engine.listen(null); root.removeView(web); web.destroy(); web = null; } }
