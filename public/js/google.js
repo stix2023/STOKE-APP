@@ -1,5 +1,5 @@
 // Connecting to the user's Google account: Drive backups, sync between devices, and email.
-import { h, api, act, icon, toast, field, dialog, confirmBox, APP } from './lib.js'; import { copyButton } from './assistant.js';
+import { h, api, act, icon, toast, field, dialog, confirmBox, APP } from './lib.js'; import { copyButton } from './assistant.js'; import { legalLine } from './legal.js';
 const ago = (t) => { if (!t) return 'not yet'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
 /** In the Android app: the phone's own backup, which needs no signing in. */
 function phonePanel() {
@@ -25,7 +25,7 @@ export async function googleView(root, _, query) {
 /** One button, a short code to type on Google's page, and it's done. The server waits for Google, so leaving this page is fine. */
 function signInPanel(again, ready) {
   const box = h('section.panel.gsign'); let timer = null; const stop = () => { clearTimeout(timer); document.removeEventListener('visibilitychange', seen); };
-  const idle = (warn) => { stop(); box.replaceChildren(h('p', {}, 'Keep your cards safe, and the same on all your devices.'), warn ? h('p.warn', {}, warn) : '', h('div.row', {}, h('button.btn.primary', { onclick: act(async () => { if (!ready) { location.hash = '#/google?setup'; return; } wait(await api('/link/signin', { method: 'POST', body: {} })); }) }, icon('cloud'), 'Sign in with Google')), h('p.muted.small', {}, 'Stoke can only see the files it makes.')); };
+  const idle = (warn) => { stop(); box.replaceChildren(h('p', {}, 'Keep your cards safe, and the same on all your devices.'), warn ? h('p.warn', {}, warn) : '', h('div.row', {}, h('button.btn.primary', { onclick: act(async () => { if (!ready) { location.hash = '#/google?setup'; return; } wait(await api('/link/signin', { method: 'POST', body: {} })); }) }, icon('cloud'), 'Sign in with Google')), h('p.muted.small', {}, 'Stoke can only see the files it makes.'), legalLine()); };
   const check = async () => { clearTimeout(timer); if (!box.isConnected) return stop(); let p; try { p = await api('/link/signin'); } catch { timer = setTimeout(check, 3000); return; } if (p.state === 'done') { stop(); toast('Connected to Google'); return again(); } if (p.state === 'error') return idle(p.error); if (p.state === 'none') return idle(); if (p.state === 'connecting') box.querySelector('.gwait').textContent = 'Signed in. Bringing your cards together…'; timer = setTimeout(check, 2000); };
   const seen = () => { if (!document.hidden) check(); };
   const wait = (p) => { stop(); document.addEventListener('visibilitychange', seen); const copy = () => { navigator.clipboard?.writeText(p.code).catch(() => {}); };

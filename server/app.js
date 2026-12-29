@@ -45,6 +45,9 @@ export function createApp() {
   app.use('/vendor/katex', mod('katex/dist')); app.use('/vendor/dompurify', mod('dompurify/dist')); app.use('/vendor/display', mod('@fontsource-variable/bricolage-grotesque')); app.use('/vendor/text', mod('@fontsource-variable/figtree'));
   app.use(express.static(path.join(root, 'public'), { etag: true, setHeaders: (r) => r.set('Cache-Control', 'no-cache') }));
 
+  // Readable before signing in, and without internet.
+  for (const n of ['PRIVACY', 'TERMS']) app.get(`/legal/${n.toLowerCase()}.md`, (req, res) => { res.set('Cache-Control', 'no-cache'); res.type('text/plain'); res.sendFile(`${n}.md`, { root }); });
+
   /* ---- Signing in ---- */
   const fails = []; const json = express.json({ limit: '30mb' });
   const signIn = (req, res) => { const t = crypto.randomBytes(32).toString('base64url'); run('DELETE FROM sessions WHERE seen<?', Date.now() - 90 * 864e5); run('INSERT INTO sessions VALUES(?,?,?)', sha(t), Date.now(), Date.now()); res.cookie('stoke', t, { httpOnly: true, sameSite: 'lax', secure: req.secure, maxAge: 365 * 864e5, path: '/' }); };

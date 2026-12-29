@@ -31,6 +31,14 @@ The AI assistant is optional and uses a key you add yourself. When you use it, t
 
 On Android, reminders are made on your phone. In a web browser, they're delivered through your browser's own notification service.
 
+## Children
+
+Stoke isn't aimed at children under 13. A parent or guardian should decide whether a younger child uses it, and should set up any Google or AI connection.
+
+## Changes to this policy
+
+If this policy changes, the new version will be shown in Stoke with a new date.
+
 ## Deleting your data
 
 Delete cards in Stoke, or uninstall the app to remove everything it keeps on your device. Copies in your Google Drive stay until you delete them there.

@@ -1,6 +1,7 @@
 // The first few moments: a daily goal, a reminder time and something to study.
 import { h, api, act, S, ember, icon, toast } from './lib.js';
 import { pushState, enablePush } from './settings.js';
+import { legalLine } from './legal.js';
 
 export const isNew = (d) => !d.settings.welcomed && !d.streak.best && !d.streak.todayCount && d.decks.every((k) => !k.total);
 /** Fills `root`, and resolves with where to go next. */
@@ -12,7 +13,7 @@ export function welcome(root) {
     const pick = (name, list, value, on) => h('div.picks', { role: 'radiogroup', 'aria-label': name }, list.map(([v, t, s]) => h('label.pick', {}, h('input', { type: 'radio', name, value: v, checked: v === value, onchange: () => on(v) }), h('b', {}, t), s && h('span', {}, s))));
     const steps = [
       () => [ember(true, 120), h('h1', { tabindex: '-1' }, 'Hi, I’m Cinder'), h('p', {}, 'Study a little every day and I’ll stay lit. How much sounds right?'), pick('Daily goal', [[5, '5 cards', 'A minute or two'], [10, '10 cards', 'A coffee break'], [20, '20 cards', 'Serious study']], goal, (v) => { goal = v; }), h('p.muted.small', {}, 'You can change this any time. Finishing everything due counts too.'),
-        foot(h('button.btn.primary', { onclick: act(async () => { await save({ goal }); go(1); }) }, 'Continue')), h('div.w-links', {}, h('button.link', { onclick: act(() => leave('#/google')) }, 'I already use Stoke on another device'), h('button.link', { onclick: act(() => leave('#/')) }, 'Skip'))],
+        foot(h('button.btn.primary', { onclick: act(async () => { await save({ goal }); go(1); }) }, 'Continue')), h('div.w-links', {}, h('button.link', { onclick: act(() => leave('#/google')) }, 'I already use Stoke on another device'), h('button.link', { onclick: act(() => leave('#/')) }, 'Skip')), legalLine('By continuing, you agree to the ')],
       () => {
         const own = h('input', { type: 'time', value: time, required: true, 'aria-label': 'Reminder time', onchange: () => { if (own.value) { time = own.value; root.querySelectorAll('.pick input').forEach((i) => { i.checked = i.value === time; }); } } }); const next = act(async () => { await save({ reminderTime: time, reminderOn: true }); go(2); }); const row = foot(); const warn = h('p.warn', { hidden: true });
         pushState().then((st) => { const can = st === 'off'; row.replaceChildren(h('button.btn.primary', { onclick: act(async () => { await save({ reminderTime: time, reminderOn: true }); if (can) { try { await enablePush(); toast('Reminders are on'); } catch (e) { warn.textContent = `${e.message} You can carry on without them.`; warn.hidden = false; row.replaceChildren(h('button.btn.primary', { onclick: next }, 'Continue')); return; } } go(2); }) }, can && icon('bell'), can ? 'Turn on reminders' : 'Continue'), can && h('button.btn', { onclick: next }, 'Not now')); if (st === 'ios') { warn.textContent = 'To get reminders on this device, add Stoke to your Home Screen first. Settings shows how.'; warn.hidden = false; } });
