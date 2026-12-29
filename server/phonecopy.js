@@ -9,6 +9,8 @@ import { clock } from './time.js';
 export const LIMIT = 22e6; // Android refuses more than 25 MB for an app
 const folder = () => path.join(D.dir(), '..', 'auto'); const file = () => path.join(folder(), 'stoke.zip');
 export const hasCopy = () => fs.existsSync(file()); export const readCopy = () => fs.readFileSync(file());
+/** A copy that can't be used is set aside rather than replaced by the next one. */
+export const setAside = () => fs.renameSync(file(), path.join(D.dir(), `unreadable-copy-${clock.now()}.zip`));
 const on = () => D.getRaw('phonebackup')?.on !== false; const note = (o) => D.setRaw('phonebackup', { ...D.getRaw('phonebackup'), ...o });
 const mark = () => { const r = D.get('SELECT coalesce(max(at),0) a, count(*) c FROM sync_log'); return `${r.a}/${r.c}`; };
 export const copyState = () => { const s = D.getRaw('phonebackup') || {}; return { on: on(), at: s.at || null, media: s.media || 'included' }; };

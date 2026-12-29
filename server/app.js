@@ -208,12 +208,18 @@ export function createApp() {
 
 /* ---- Backups ---- */
 const PRIVATE = ['password', 'vapid', 'origin', 'timer', 'link', 'oldlink', 'ai', 'phonenotify', 'gclient', 'phonebackup'];
+/** Never hand out a backup that doesn't open: read it back, and store it uncompressed if it comes out wrong. */
+export const packer = { zip: zipSync };
+function checked(z) {
+  for (const level of [6, 0]) { const out = packer.zip(z, { level }); try { if (Buffer.compare(unzipSync(out, { filter: (f) => f.name === 'stoke.db' })['stoke.db'], z['stoke.db']) === 0) return Buffer.from(out); } catch { /* try the plainer way */ } }
+  throw new Error('The backup came out damaged');
+}
 export function backupZip({ media = true } = {}) {
   const f = path.join(D.dir(), 'export.tmp.db'); D.vacuumInto(f);
   try {
     // Credentials and device registrations stay out of the downloaded file.
     const d = new DatabaseSync(f); d.exec(`DELETE FROM sessions; DELETE FROM push_subs; DELETE FROM settings WHERE key IN (${PRIVATE.map((k) => `'${k}'`)}); VACUUM;`); d.close();
-    const z = { 'stoke.db': fs.readFileSync(f) }; if (media) for (const m of fs.readdirSync(D.mediaDir())) z[`media/${m}`] = [fs.readFileSync(path.join(D.mediaDir(), m)), { level: 0 }]; return Buffer.from(zipSync(z, { level: 6 }));
+    const z = { 'stoke.db': fs.readFileSync(f) }; if (media) for (const m of fs.readdirSync(D.mediaDir())) z[`media/${m}`] = [fs.readFileSync(path.join(D.mediaDir(), m)), { level: 0 }]; return checked(z); 
   } finally { fs.rmSync(f, { force: true }); }
 }
 export function restore(buf) {
