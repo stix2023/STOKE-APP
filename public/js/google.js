@@ -1,9 +1,14 @@
 // Connecting to the user's Google account: Drive backups, sync between devices, and email.
-import { h, api, act, icon, toast, field, dialog, confirmBox } from './lib.js'; import { copyButton } from './assistant.js';
+import { h, api, act, icon, toast, field, dialog, confirmBox, APP } from './lib.js'; import { copyButton } from './assistant.js';
 const ago = (t) => { if (!t) return 'not yet'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
 const SCRIPT = 'https://github.com/stix2023/STOKE-APP/blob/HEAD/public/google/Code.gs';
+/** In the Android app: the phone's own backup, which needs no signing in. */
+function phonePanel() {
+  const box = h('section.panel'); const draw = (p) => { const b = p.backup; box.replaceChildren(h('div.row', {}, h('span.dotst', { class: b.on ? 'on' : '' }), h('h2', {}, 'Automatic phone backup')), h('p.muted', {}, 'Nothing to set up. Your phone saves Stoke with its other app data, usually once a day, and brings your cards back when you reinstall or change phones.'), b.on ? h('p.muted.small', {}, b.at ? `Copy prepared ${ago(b.at)}. ${b.media === 'left out' ? 'Pictures and sounds are too big to include. Connect Google below to keep those too.' : b.media === 'too big' ? 'Your collection is too big for phone backup. Connect Google below instead.' : ''}` : 'The first copy is made when you leave the app.') : '', h('div.row', {}, b.on && h('button.btn', { onclick: act(async () => { await api('/phone/backup/settings', { method: 'POST' }); }) }, 'Check phone settings'), h('button.btn', { onclick: act(async () => { if (b.on && !await confirmBox('Turn off phone backup?', 'The copy kept for your phone is deleted. Your cards stay in Stoke.', 'Turn off')) return; draw(await api('/phone/backup', { body: { on: !b.on } })); }) }, b.on ? 'Turn off' : 'Turn on'))); };
+  api('/phone').then(draw, () => box.remove()); return box;
+}
 export async function googleView(root) {
-  const s = await api('/link'); const again = () => googleView(root); const head = h('h1', {}, 'Google Drive, sync and email');
+  const s = await api('/link'); const again = () => googleView(root); const head = h('div', {}, h('h1', {}, APP ? 'Backup and sync' : 'Google Drive, sync and email'), APP && phonePanel());
   const connect = (input) => act(async (e) => { e.preventDefault(); toast('Connecting…'); try { await api('/link', { body: { input: input.value } }); toast('Connected to Google'); } finally { await again(); } });
   if (!s.linked) {
     const code = h('input', { required: true, placeholder: 'stoke…', autocomplete: 'off', spellcheck: 'false' });

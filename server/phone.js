@@ -10,6 +10,7 @@ import * as P from './notify.js';
 import * as T from './timer.js';
 import * as L from './link.js';
 import { clock } from './time.js';
+import { keepCopy, copyState, useCopies } from './phonecopy.js';
 
 export const token = process.env.STOKE_APP || ''; delete process.env.STOKE_APP;
 export const phone = { on: !!token, allowed: false, out: (line) => process.stdout.write(line) };
@@ -18,7 +19,8 @@ export function signedIn(value) { const a = Buffer.from(String(value || '')); co
 
 export const wanted = () => D.getRaw('phonenotify') !== false;
 export const notifying = () => phone.on && phone.allowed && wanted();
-export const state = () => ({ on: notifying(), allowed: phone.allowed });
+export const state = () => ({ on: notifying(), allowed: phone.allowed, backup: copyState(), restored });
+let restored = false; export const cameBack = () => { restored = true; };
 export function choose(on) { D.setRaw('phonenotify', !!on); if (on && !phone.allowed) say({ ask: 'notifications' }); alarms(); return state(); }
 
 /** What Android should show later if nothing else happens. */
@@ -45,6 +47,9 @@ export function routes(app) {
   app.use('/api', (req, res, nx) => { if (req.method !== 'GET') res.on('finish', soon); nx(); });
   app.get('/api/phone', (req, res) => res.json(state()));
   app.post('/api/phone/notify', (req, res) => res.json(choose(req.body.on)));
+  app.post('/api/phone/backup', (req, res) => { useCopies(!!req.body.on); res.json(state()); });
+  app.post('/api/phone/backup/settings', (req, res) => { say({ open: 'backup' }); res.json({ ok: true }); });
+  app.post('/api/phone/seen', (req, res) => { restored = false; res.json({ ok: true }); });
   app.post('/api/phone/look', (req, res) => { say({ dark: !!req.body.dark }); res.json({ ok: true }); });
   // The streak card: the page sends the picture, then Android's own share menu or file saver takes it from here.
   const card = () => path.join(D.dir(), 'share.png');
@@ -55,10 +60,10 @@ export function routes(app) {
 }
 export function heard(line) {
   let m; try { m = JSON.parse(line); } catch { return; } if (typeof m.allowed === 'boolean') { phone.allowed = m.allowed; soon(); }
-  if (m.hidden) { alarms(); if (L.linked() && D.isDirty()) L.sync().catch(() => {}).finally(soon); }
+  if (m.hidden) { try { keepCopy(); } catch (e) { console.error('Phone backup copy failed:', e.message); } alarms(); if (L.linked() && D.isDirty()) L.sync().catch(() => {}).finally(soon); }
 }
 /** `stop` runs when the app goes away: Android may end it without warning, which closes our stdin. */
 export function start(stop) {
   if (!phone.on) return; let buf = ''; process.stdin.setEncoding('utf8'); process.stdin.on('data', (d) => { buf += d; const l = buf.split('\n'); buf = l.pop(); l.forEach(heard); }); process.stdin.on('end', stop); process.stdin.on('error', stop);
-  alarms(); setInterval(soon, 60000).unref(); say({ ready: true });
+  alarms(); setInterval(soon, 60000).unref(); setTimeout(() => { try { keepCopy(); } catch (e) { console.error('Phone backup copy failed:', e.message); } }, 20000).unref(); say({ ready: true });
 }

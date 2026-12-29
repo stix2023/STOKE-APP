@@ -207,7 +207,7 @@ export function createApp() {
 }
 
 /* ---- Backups ---- */
-const PRIVATE = ['password', 'vapid', 'origin', 'timer', 'link', 'oldlink', 'ai', 'phonenotify', 'gclient'];
+const PRIVATE = ['password', 'vapid', 'origin', 'timer', 'link', 'oldlink', 'ai', 'phonenotify', 'gclient', 'phonebackup'];
 export function backupZip({ media = true } = {}) {
   const f = path.join(D.dir(), 'export.tmp.db'); D.vacuumInto(f);
   try {
@@ -216,7 +216,7 @@ export function backupZip({ media = true } = {}) {
     const z = { 'stoke.db': fs.readFileSync(f) }; if (media) for (const m of fs.readdirSync(D.mediaDir())) z[`media/${m}`] = [fs.readFileSync(path.join(D.mediaDir(), m)), { level: 0 }]; return Buffer.from(zipSync(z, { level: 6 }));
   } finally { fs.rmSync(f, { force: true }); }
 }
-function restore(buf) {
+export function restore(buf) {
   let z; try { z = unzipSync(buf); } catch { throw bad('That isn’t a Stoke backup file'); } if (!z['stoke.db']) throw bad('That isn’t a Stoke backup file');
   const tmp = path.join(D.dir(), 'restore.tmp.db'); fs.writeFileSync(tmp, z['stoke.db']);
   try { const d = new DatabaseSync(tmp); const ok = d.prepare('PRAGMA integrity_check').get().integrity_check === 'ok'; d.prepare('SELECT count(*) FROM cards').get(); d.prepare('SELECT count(*) FROM streak_days').get(); d.close(); if (!ok) throw new Error('damaged'); } catch { fs.rmSync(tmp, { force: true }); throw bad('That backup is damaged, so nothing was changed'); }
