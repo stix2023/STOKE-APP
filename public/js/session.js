@@ -7,7 +7,7 @@ const fresh = (did) => ({ did, at: Date.now(), log: [], peak: 0, ended: false })
 export function session(did) { if (cur?.did !== did || Date.now() - cur.at > GAP) cur = fresh(did); return cur; }
 export function answered(s, card, rating, ms) { s.at = Date.now(); s.log.push({ cid: card.id, label: card.label, rating, ms: Math.min(ms, (card.maxAnswerSecs || 60) * 1000), preview: !!card.preview }); }
 export function undone(s, cid) { const i = s.log.findLastIndex ? s.log.findLastIndex((x) => x.cid === cid) : s.log.map((x) => x.cid).lastIndexOf(cid); if (i >= 0) s.log.splice(i, 1); s.ended = false; }
-/** Share of the sitting that is done, 0 to 1. Forgotten cards come back, so it only counts what has left the pile. */
+/** Share of the sitting that is done, 0 to 1. Cards still being learned come back, so they count as half done. */
 export function progress(s, left) { if (s.ended) { Object.assign(s, fresh(s.did)); } s.peak = Math.max(s.peak, left); return s.peak ? 1 - left / s.peak : 0; }
 
 export const buzz = (kind) => { if (S.settings?.haptics === false) return; try { navigator.vibrate?.({ tick: 12, again: [18, 40, 18], win: [20, 60, 20, 60, 70] }[kind]); } catch { /* not supported */ } };
