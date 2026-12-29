@@ -20,7 +20,7 @@ public class Alarm extends BroadcastReceiver {
     if (n == null) return; String key = n.getString("key"); boolean live = Engine.running();
     if (n.getString("tag").equals("focus")) { if (live) return; } // the engine announces it
     else { // Another device may have finished today's cards, so ask first. If that takes too long, remind anyway.
-      try { if (!live) { Engine.start(c); for (int i = 0; i < 60 && !Engine.running(); i++) Thread.sleep(100); }
+      try { if (!live) { Engine.start(c); for (int i = 0; i < 120 && !Engine.running(); i++) Thread.sleep(100); }
         HttpURLConnection h = (HttpURLConnection) new URL(Engine.URL + "/api/phone/due?key=" + URLEncoder.encode(key, "UTF-8")).openConnection(); h.setRequestProperty("Cookie", Engine.cookie()); h.setConnectTimeout(3000); h.setReadTimeout(9000);
         if (h.getResponseCode() == 200) { StringBuilder s = new StringBuilder(); try (BufferedReader r = new BufferedReader(new InputStreamReader(h.getInputStream(), "UTF-8"))) { String x; while ((x = r.readLine()) != null) s.append(x); } JSONObject o = new JSONObject(s.toString()); n = o.isNull("show") ? null : o.getJSONObject("show"); }
       } catch (IOException e) { Log.w(Engine.TAG, "Reminding without checking: " + e.getMessage()); } finally { if (!live && !Main.visible) Engine.stop(); }
