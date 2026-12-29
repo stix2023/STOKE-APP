@@ -13,6 +13,7 @@ test('running inside the Android app', async () => {
     assert.equal((await call('/push/test', {})).status, 400, 'not allowed yet'); assert.equal((await call('/phone/notify', { on: true })).d.on, false); assert.ok(said().some((x) => x.ask === 'notifications')); tell({ allowed: true }); await wait(async () => (await call('/phone')).d.on);
     assert.equal((await call('/push/test', {})).status, 200); assert.ok(said().some((x) => x.notify?.tag === 'test'));
     await call('/timer/start', {}); await wait(() => items().some((x) => x.tag === 'focus')); await call('/timer/pause', {}); await wait(() => !items().some((x) => x.tag === 'focus'));
+    const send = (b) => fetch(`${U}/api/phone/share`, { method: 'POST', headers: { cookie: 'stokeapp=secret-token', 'content-type': 'application/octet-stream' }, body: b }); assert.equal((await send(Buffer.from('nope, text'))).status, 400); assert.equal((await send(Buffer.from('89504e470d0a1a0a00', 'hex'))).status, 200); await call('/phone/share/send', { text: 'hi' }); assert.ok(said().some((x) => x.share === 'hi')); const pic = await fetch(`${U}/api/phone/share/a-1.png`, { headers: { cookie: 'stokeapp=secret-token' } }); assert.match(pic.headers.get('content-disposition'), /a-1\.png/);
     await call('/phone/notify', { on: false }); assert.deepEqual(items(), []); p.stdin.end(); assert.equal(await exit, 0, 'stops when the app goes away');
   } finally { p.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

@@ -4,3 +4,4 @@ data/
 android/build/
 *.jks
 *.apk
+google-client.json

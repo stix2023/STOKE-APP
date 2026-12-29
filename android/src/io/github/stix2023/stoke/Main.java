@@ -62,6 +62,7 @@ public class Main extends Activity implements Engine.Listener {
   }
   @Override public void failed(String why) { cover.setVisibility(View.VISIBLE); note.setText("Stoke couldn’t start.\n\n" + (why == null ? "" : why.length() > 500 ? why.substring(why.length() - 500) : why)); again.setVisibility(View.VISIBLE); }
   @Override public void message(JSONObject m) {
+    if (m.has("share")) try { Uri u = Share.CARD; Intent i = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, u).putExtra(Intent.EXTRA_TEXT, m.optString("share")).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); i.setClipData(ClipData.newRawUri("", u)); startActivity(Intent.createChooser(i, null)); } catch (ActivityNotFoundException e) { toast("No app on this phone can share pictures"); }
     if (m.has("dark")) { dark = m.optBoolean("dark"); look(); }
     if ("notifications".equals(m.optString("ask"))) { if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !(Notes.prefs(this).getBoolean("asked", false) && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) { Notes.prefs(this).edit().putBoolean("asked", true).apply(); requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, NOTIFY); } else startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())); }
   }

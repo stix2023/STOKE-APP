@@ -15,6 +15,7 @@ import * as L from './link.js';
 import * as I from './ai.js';
 import * as F from './docs.js';
 import * as H from './phone.js';
+import * as G from './gdrive.js';
 import * as M from './samples.js';
 import { findCards } from './search.js';
 import { parseSteps } from './sched.js';
@@ -168,6 +169,10 @@ export function createApp() {
   app.post('/api/link', async (req, res) => res.json(await L.connect(req.body.input)));
   app.delete('/api/link', async (req, res) => { await L.disconnect(); res.json(L.view()); });
   app.get('/api/link/code', (req, res) => res.json({ code: L.code() }));
+  app.get('/api/link/signin', (req, res) => res.json(G.progress()));
+  app.post('/api/link/signin', async (req, res) => res.json(await L.signIn()));
+  app.delete('/api/link/signin', (req, res) => { G.cancel(); res.json({ ok: true }); });
+  app.put('/api/link/client', async (req, res) => { await G.setClient(req.body); res.json(L.view()); });
   app.post('/api/link/sync', async (req, res) => { const r = req.body?.soft ? await L.soon() : await L.sync(); res.json({ ...L.view(), ...r }); });
   app.post('/api/link/test-email', async (req, res) => res.json(await L.testEmail()));
   app.get('/api/link/backups', async (req, res) => res.json(await L.backups()));
@@ -202,7 +207,7 @@ export function createApp() {
 }
 
 /* ---- Backups ---- */
-const PRIVATE = ['password', 'vapid', 'origin', 'timer', 'link', 'oldlink', 'ai', 'phonenotify'];
+const PRIVATE = ['password', 'vapid', 'origin', 'timer', 'link', 'oldlink', 'ai', 'phonenotify', 'gclient'];
 export function backupZip({ media = true } = {}) {
   const f = path.join(D.dir(), 'export.tmp.db'); D.vacuumInto(f);
   try {

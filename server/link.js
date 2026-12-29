@@ -1,5 +1,5 @@
 // The link to the user's own Google account: Drive backups, syncing between devices, and email reminders.
-// It talks to the small script in public/google/Code.gs, which the user installs in their account.
+// It uses either Google sign-in (gdrive.js) or the small script in public/google/Code.gs, which can also send emails.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,6 +11,7 @@ import * as A from './anki.js';
 import * as P from './notify.js';
 import { files as docFiles } from './docs.js';
 import { merge } from './merge.js';
+import * as G from './gdrive.js';
 import { clock, dayToISO } from './time.js';
 
 const { bad } = N; const SCHEMA = 2; // 2: study files
@@ -20,7 +21,7 @@ export const linked = () => !!load();
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
 async function call(action, body = {}, l = load()) {
-  if (!l) throw bad('Connect Google first'); let r, text;
+  if (!l) throw bad('Connect Google first'); if (l.drive) return G.call(action, body, l); let r, text;
   try { r = await net.fetch(l.url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ ...body, action, secret: l.secret }), signal: AbortSignal.timeout(180000) }); text = await r.text(); }
   catch (e) { throw bad(e.name === 'TimeoutError' ? 'Google took too long to answer. Try again in a few minutes.' : 'Can’t reach Google. Check your internet connection.', 502); }
   let d; try { d = JSON.parse(text); } catch { throw bad(r.status === 404 ? 'Google can’t find that script. Check the address, or deploy the script again.' : 'Google sent back a page instead of an answer. In the script’s deployment settings, check that “Who has access” is set to “Anyone”.', 502); }
@@ -30,16 +31,20 @@ async function call(action, body = {}, l = load()) {
 const goodUrl = (s) => { let u; try { u = new URL(String(s).trim()); } catch { return null; } return u.protocol === 'https:' && u.host === 'script.google.com' && !u.username && /^\/(a\/macros\/[^/]+|macros(\/u\/\d+)?)\/s\/[\w-]+\/exec$/.test(u.pathname) ? u.origin + u.pathname : null; };
 /** Accepts the script's address (first device) or a connection code from another device. */
 export async function connect(input) {
-  const s = String(input || '').trim(); let l;
+  const s = String(input || '').trim(); let l; if (s.startsWith('stoke2.')) { let c; try { c = JSON.parse(Buffer.from(s.slice(7), 'base64url')); } catch { /* handled below */ } if (!Array.isArray(c) || c.length !== 3 || !c.every((x) => typeof x === 'string' && x)) throw bad('That connection code isn’t complete. Copy it again from the other device.'); return join({ drive: { id: c[0], secret: c[1], refresh: c[2] } }); }
   if (s.startsWith('stoke1.')) { try { const [url, secret] = JSON.parse(Buffer.from(s.slice(7), 'base64url')); l = { url: goodUrl(url), secret }; } catch { /* handled below */ } if (!l?.url || !l.secret) throw bad('That connection code isn’t complete. Copy it again from the other device.'); }
   else { const url = goodUrl(s); if (!url) throw bad('That doesn’t look right. The address starts with https://script.google.com/ and ends with /exec.'); const old = D.getRaw('oldlink'); l = { url, secret: old?.url === url ? old.secret : crypto.randomBytes(32).toString('base64url') }; }
-  const h = await call('hello', {}, l); D.setRaw('link', { ...l, email: h.email, rev: null, epoch: null }); D.setDirty(true); await sync(); return view();
+  return join(l);
 }
-export const code = () => { const l = load(); if (!l) throw bad('Connect Google first'); return `stoke1.${Buffer.from(JSON.stringify([l.url, l.secret])).toString('base64url')}`; };
+async function join(l) {
+  await idle(); const h = await call('hello', {}, l); D.setRaw('link', { ...l, email: h.email, rev: null, tag: null, epoch: null }); D.setDirty(true); await sync(); return view();
+}
+export const signIn = () => { if (load()) throw bad('Disconnect Google first'); return G.signIn(join); };
+export const code = () => { const l = load(); if (!l) throw bad('Connect Google first'); if (l.drive) return `stoke2.${Buffer.from(JSON.stringify([l.drive.id, l.drive.secret, l.drive.refresh])).toString('base64url')}`; return `stoke1.${Buffer.from(JSON.stringify([l.url, l.secret])).toString('base64url')}`; };
 /** Clears the queued emails, which would otherwise go on without knowing about new study. Remembers the script's key, so the same device can reconnect with just the address. */
-export async function disconnect() { await idle(); const l = load(); if (l) await call('reminders', { reminders: { items: [] } }).catch(() => {}); if (l) D.setRaw('oldlink', { url: l.url, secret: l.secret }); D.run("DELETE FROM settings WHERE key='link'"); }
+export async function disconnect() { await idle(); const l = load(); if (l) await call('reminders', { reminders: { items: [] } }).catch(() => {}); if (l?.url) D.setRaw('oldlink', { url: l.url, secret: l.secret }); D.run("DELETE FROM settings WHERE key='link'"); }
 export const idle = async () => { while (running) await running.catch(() => {}); };
-export function view() { const l = load(); return l ? { linked: true, email: l.email, syncedAt: l.syncedAt || null, backupDay: l.backupDay ? dayToISO(l.backupDay) : null, error: l.error || null, waiting: D.isDirty() } : { linked: false }; }
+export function view() { const l = load(); return l ? { linked: true, emails: !l.drive, email: l.email, syncedAt: l.syncedAt || null, backupDay: l.backupDay ? dayToISO(l.backupDay) : null, error: l.error || null, waiting: D.isDirty() } : { linked: false, signIn: !!G.client() }; }
 
 /* ---- Snapshots ---- */
 const tmp = (n) => path.join(D.dir(), n);
@@ -62,14 +67,15 @@ async function doSync() {
   let changed = false; let l = load(); if (!l) throw bad('Connect Google first'); let s = await call('status');
   for (let i = 0; ; i++) {
     if (s.schema > SCHEMA) throw bad('Another device has a newer version of Stoke. Update this one to keep syncing.'); l = load(); if (!l) return { changed };
-    if (s.rev > 0 && s.rev !== l.rev && !l.force) {
+    if (s.tag && s.rev === l.rev && s.tag !== l.tag) D.setDirty(true); // another device’s copy took our place, so send ours again
+    if (s.rev > 0 && (s.rev !== l.rev || (s.tag && s.tag !== l.tag)) && !l.force) {
       const p = await call('pull'); const join = !l.epoch; const replace = !join && p.epoch !== l.epoch; if (replace || (join && D.get('SELECT 1 x FROM notes'))) hooks.backup();
-      if (p.data) changed = apply(p.data, p.hash, { join, replace }) || changed; if (replace) D.setDirty(false); l = save({ rev: p.rev, epoch: p.epoch }); s = p;
+      if (p.data) changed = apply(p.data, p.hash, { join, replace }) || changed; if (replace) D.setDirty(false); l = save({ rev: p.rev, tag: p.tag, epoch: p.epoch }); s = p;
     }
     if (!D.isDirty() && s.rev > 0 && !l.force) break;
     const gz = snapshot(); D.setDirty(false); const epoch = l.epoch || crypto.randomUUID(); let r;
-    try { r = await call('push', { base: s.rev, data: gz.toString('base64'), hash: sha(gz), epoch, schema: SCHEMA, reminders: reminders() }); } catch (e) { D.setDirty(true); throw e; }
-    if (!r.conflict) { save({ rev: r.rev, epoch, force: false }); break; }
+    try { r = await call('push', { base: s.rev, tag: s.tag, data: gz.toString('base64'), hash: sha(gz), epoch, schema: SCHEMA, reminders: reminders() }); } catch (e) { D.setDirty(true); throw e; }
+    if (!r.conflict) { save({ rev: r.rev, tag: r.tag, epoch, force: false }); break; }
     D.setDirty(true); s = r; if (i >= 4) throw bad('Your devices are all syncing at once. Try again in a minute.', 503);
   }
   await media(); await backup(); return { changed };

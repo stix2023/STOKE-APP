@@ -3,6 +3,7 @@
 // come in as JSON lines on stdin. Reminders are written to alarms.json, so Android can show them while this is not running.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import express from 'express';
 import path from 'node:path';
 import * as D from './db.js';
 import * as P from './notify.js';
@@ -45,6 +46,11 @@ export function routes(app) {
   app.get('/api/phone', (req, res) => res.json(state()));
   app.post('/api/phone/notify', (req, res) => res.json(choose(req.body.on)));
   app.post('/api/phone/look', (req, res) => { say({ dark: !!req.body.dark }); res.json({ ok: true }); });
+  // The streak card: the page sends the picture, then Android's own share menu or file saver takes it from here.
+  const card = () => path.join(D.dir(), 'share.png');
+  app.post('/api/phone/share', express.raw({ type: () => true, limit: '10mb' }), (req, res) => { if (!Buffer.isBuffer(req.body) || req.body.readUInt32BE(0) !== 0x89504e47) return res.status(400).json({ error: 'That isn’t a picture' }); fs.writeFileSync(card(), req.body); res.json({ ok: true }); });
+  app.post('/api/phone/share/send', (req, res) => { say({ share: String(req.body.text || '').slice(0, 300) }); res.json({ ok: true }); });
+  app.get('/api/phone/share/:name', (req, res) => { if (!fs.existsSync(card())) return res.status(404).json({ error: 'Make the card again' }); res.attachment(/^[\w-]+\.png$/.test(req.params.name) ? req.params.name : 'streak.png'); res.send(fs.readFileSync(card())); });
   app.get('/api/phone/due', async (req, res) => res.json(await due(String(req.query.key || ''))));
 }
 export function heard(line) {
