@@ -2,6 +2,7 @@
 import DOMPurify from '/vendor/dompurify/purify.es.mjs';
 import renderMath from '/vendor/katex/contrib/auto-render.mjs';
 import { h, icon, toast } from './lib.js';
+import { tint, inkOn } from './colors.js';
 
 const remote = (s) => /^(https?:|data:|blob:|\/)/i.test(s);
 const dec = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
@@ -53,6 +54,7 @@ export function compare(typed, want) {
 export function drawCard(view, side, { typed = '', onEnter } = {}) {
   const host = h('div.card-host'); const root = host.attachShadow({ mode: 'open' }); const dark = isDark(); const wrap = h('div.wrap', { class: dark ? 'nightMode night_mode' : '' }); const card = h('div.card', { class: `card${(view.ord ?? 0) + 1}${dark ? ' nightMode night_mode' : ''}` });
   card.append(purifier.sanitize(view[side], { ...OPT, RETURN_DOM_FRAGMENT: true })); const css = document.createElement('style'); css.textContent = BASE; const own = document.createElement('style'); own.textContent = cleanCss(view.css || ''); wrap.append(card); root.append(h('link', { rel: 'stylesheet', href: '/vendor/katex/katex.min.css' }), css, own, wrap);
+  if (view.color) { tint(host, view.color); card.style.setProperty('background', view.color, 'important'); card.style.setProperty('color', inkOn(view.color), 'important'); }
   let input = null; const slot = card.querySelector('[data-type-answer]');
   if (slot) { if (side === 'question') { input = h('input.type-in', { 'aria-label': 'Type the answer', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', value: typed, onkeydown: (e) => { e.stopPropagation(); if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); onEnter?.(); } } }); slot.replaceWith(input); } else slot.replaceWith(compare(typed, view.typeExpected || '')); }
   const snds = [...card.querySelectorAll('.snd')]; for (const b of snds) { b.setAttribute('aria-label', b.dataset.tts ? 'Read aloud' : 'Play sound'); b.append(icon('play')); b.addEventListener('click', () => playAll([b], true)); }

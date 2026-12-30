@@ -1,5 +1,6 @@
 // The daily, weekly and monthly review: what was studied, and which cards needed the most tries.
-import { all, get, today, stripHtml } from './db.js';
+import { all, get, today } from './db.js';
+import { plainLabel } from './queue.js';
 import { bad } from './notes.js';
 
 const iso = (d) => new Date(d * 864e5); const first = (y, m) => Math.round(Date.UTC(y, m, 1) / 864e5);
@@ -13,6 +14,6 @@ export function recap(period, back = 0) {
   back = Math.max(0, Math.min(600, back | 0)); const [from, to] = span(period, back); const [pf, pt] = span(period, back + 1);
   // Most repeated first; between equals, the one forgotten more often.
   const top = all('SELECT r.cid, count(*) times, sum(r.rating=1) missed, n.sfld label, n.first, c.did, d.name deck, c.color, c.suspended FROM revlog r JOIN cards c ON c.id=r.cid JOIN notes n ON n.id=c.nid LEFT JOIN decks d ON d.id=CASE WHEN c.odid THEN c.odid ELSE c.did END WHERE r.imported=0 AND r.day BETWEEN ? AND ? GROUP BY r.cid HAVING count(*)>1 ORDER BY times DESC, missed DESC, r.cid LIMIT 5', from, to)
-    .map((r) => ({ cid: r.cid, times: r.times, missed: r.missed, label: (r.label || stripHtml(r.first) || 'Card').slice(0, 160), deck: r.deck?.split('::').pop() || '' }));
+    .map((r) => ({ cid: r.cid, times: r.times, missed: r.missed, label: plainLabel(r.label || r.first) || 'Card', deck: r.deck?.split('::').pop() || '' }));
   return { period, back, from, to, today: today(), ...sums(from, to), before: sums(pf, pt), top, streakDays: get('SELECT count(*) c FROM streak_days WHERE day BETWEEN ? AND ?', from, to).c };
 }

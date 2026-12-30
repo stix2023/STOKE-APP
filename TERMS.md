@@ -1,6 +1,6 @@
 # Stoke terms of service
 
-Last updated: 29 December 2026
+Last updated: 30 December 2026
 
 These terms are an agreement between you and the maker of Stoke. By using Stoke, you agree to them. If you don't agree, please don't use it.
 
@@ -12,6 +12,10 @@ Stoke is a free flashcard app for studying. It works on your own device. There i
 
 What you add to Stoke stays yours. You're responsible for it, so only add or share things you have the right to use. Textbooks, lecture slides and other people's notes are often protected by copyright.
 
+## Bringing cards from other apps
+
+You can import flashcards from Anki, from text files and from NotebookLM (now called Gemini Notebook). Stoke isn't connected to those services. You choose a file, and Stoke reads it on your device. Follow the other service's terms, and only import material you're allowed to use.
+
 ## Use it fairly
 
 Don't use Stoke to break the law, to harm other people, or to get into someone else's device, account or data. Follow your school's rules on study tools and AI.
@@ -20,13 +24,25 @@ Don't use Stoke to break the law, to harm other people, or to get into someone e
 
 Stoke helps you learn. Cards and answers can be wrong or out of date. Nothing in Stoke is legal, medical or other professional advice. Check important points against a reliable source, especially before an exam or a decision.
 
+## Study buddies
+
+Cinder, Blaze, Ember, Ash, Flint and Fiamma are made-up characters. What they say is written in advance to encourage you. They aren't real people or an AI, and they don't know you, so please don't rely on them for advice or support. You can choose another one or switch them off in Settings. The characters and their artwork belong to the maker of Stoke. You may share pictures of them that Stoke makes, such as your streak card.
+
+## Streaks, freezes and locked goals
+
+Streaks, freezes and milestones are there for motivation. They have no money value, can't be bought, sold or swapped, and may change as Stoke changes. If you lock your daily goal, you agree that you can't change it until the date you chose, on any of your devices. Missing a day while it's locked can end your streak. Locking never stops you from using your cards.
+
+## Sharing
+
+When you share Stoke or your streak, you choose the app and the people. The app you share to has its own terms. Please don't send Stoke to people who don't want it.
+
 ## The AI assistant
 
 The assistant is optional and uses an outside service that you choose, under that service's own terms. Its answers are made by a computer and can be wrong, even when they sound certain or show a source. Don't send it anything confidential. Any charges from the service are between you and them.
 
 ## Google and other services
 
-Backup and sync with Google is optional and follows Google's own terms. Stoke isn't made or endorsed by Google, Anki or any other company it works with, and they may change or stop their services.
+Backup and sync with Google is optional and follows Google's own terms. Stoke isn't made or endorsed by Google, Anki, NotebookLM, Duolingo or any other company, and they may change or stop their services.
 
 ## Keep your own backups
 

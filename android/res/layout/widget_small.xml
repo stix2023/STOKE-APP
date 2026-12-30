@@ -1,0 +1,5 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/box" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_horizontal" android:padding="10dp" android:background="@drawable/widget_lit">
+  <ImageView android:id="@+id/face" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitCenter" android:src="@drawable/face_cinder_happy" android:contentDescription="@null"/>
+  <TextView android:id="@+id/num" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="30sp" android:textColor="#ffffffff" android:fontFamily="sans-serif-black" android:includeFontPadding="false" android:text="7"/>
+  <TextView android:id="@+id/days" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="#ffffffff" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:text="day streak"/>
+</LinearLayout>

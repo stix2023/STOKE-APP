@@ -1,2 +1,3 @@
 <resources><color name="page">#f2f4f9</color><color name="ink">#16213a</color><color name="flame">#ff6a26</color><color name="page_light">#f2f4f9</color>
-<style name="App" parent="android:Theme.Material.Light.NoActionBar"><item name="android:windowBackground">@color/page</item><item name="android:colorAccent">#1f3a6e</item><item name="android:windowLightStatusBar">true</item></style></resources>
+<style name="App" parent="android:Theme.Material.Light.NoActionBar"><item name="android:windowBackground">@color/page</item><item name="android:colorAccent">#1f3a6e</item><item name="android:windowLightStatusBar">true</item></style>
+<string name="widget_about">Your streak, and how your study buddy feels about it</string></resources>

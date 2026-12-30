@@ -1,12 +1,20 @@
 # Stoke privacy policy
 
-Last updated: 29 December 2026
+Last updated: 30 December 2026
 
 Stoke is a flashcard app. It has no accounts of its own, no adverts and no tracking. The people who make Stoke don't receive your cards, files or study history.
 
 ## Where your data is kept
 
 Your cards, files, study history and settings are stored on your own device, or on the computer where you run Stoke.
+
+## Importing flashcards
+
+When you import a file from Anki, NotebookLM or anywhere else, Stoke reads it on your device. It doesn't sign in to those services or send the file anywhere.
+
+## Your study buddy and reviews
+
+The character you choose, your colours, your swipe choices and your daily, weekly and monthly reviews are kept with your cards. The reviews are worked out on your device.
 
 ## Google
 
@@ -30,6 +38,14 @@ The AI assistant is optional and uses a key you add yourself. When you use it, t
 ## Reminders
 
 On Android, reminders are made on your phone. In a web browser, they're delivered through your browser's own notification service.
+
+## The home screen widget
+
+On Android, the widget shows your streak, your character's name and a short message. Anyone who can see your home screen can see it. Remove it at any time.
+
+## Sharing
+
+When you share Stoke or your streak card, the message or picture goes to the app you choose, and that app's own privacy policy applies. A streak card shows only your streak and your last seven days. Stoke doesn't see who you share with. On Android it's told only that an app was chosen, so that your character can thank you.
 
 ## Children
 

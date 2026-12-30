@@ -13,6 +13,17 @@ npm start
 
 Open http://localhost:3000. The first start prints a password; you can change it in Settings. To choose your own instead, start with `APP_PASSWORD=something-long npm start`.
 
+## Study buddies, colours and reviews
+
+- Six characters (`public/js/buddies.js`) guide new users, stand by while you study and appear in reminders and the Android widget. Switch them off under Settings, Study buddy.
+- Decks and single cards can have their own colours, from the deck's menu or the menu while studying.
+- Each swipe direction can answer, move on or flip the card (Settings, Choose what swipes do).
+- The streak goal can be locked for 1 week to 90 days. Every 7 days earns a freeze, and so do 30, 50, 100, 200 and 365.
+- Stats has a daily, weekly and monthly review with the most repeated card.
+- Import reads the CSV that NotebookLM downloads.
+
+After changing how the characters look, run `node android/faces.mjs` to redraw the widget's faces.
+
 ## Android app
 
 `android/` builds an app with all of Stoke inside, so a phone needs no server. See `android/README.md`.

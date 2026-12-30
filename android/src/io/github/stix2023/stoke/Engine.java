@@ -63,7 +63,7 @@ final class Engine {
       JSONObject m = new JSONObject(json);
       if (m.has("ready")) { synchronized (Engine.class) { ready = true; starting = false; fails = 0; } tell(l -> l.ready()); }
       if (m.has("notify")) { JSONObject n = m.getJSONObject("notify"); Notes.show(c, n.optString("tag", "stoke"), n.optString("title"), n.optString("body"), n.optString("url", "/")); }
-      if (m.has("alarms")) Notes.schedule(c);
+      if (m.has("alarms")) Notes.schedule(c); if (m.has("widget")) Streak.refresh(c);
       tell(l -> l.message(m));
     } catch (Exception e) { Log.w(TAG, "Unreadable message", e); }
   }

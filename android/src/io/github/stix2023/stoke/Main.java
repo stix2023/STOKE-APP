@@ -2,6 +2,8 @@ package io.github.stix2023.stoke;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
 import android.content.*;
 import android.content.pm.*;
 import android.content.res.Configuration;
@@ -18,7 +20,7 @@ import org.json.JSONObject;
 
 /** One window showing Stoke's own pages. */
 public class Main extends Activity implements Engine.Listener {
-  static volatile boolean visible; private static final int NOTIFY = 1, MIC = 2, PICK = 3, SAVE = 4;
+  static volatile boolean visible, shared; private static final int NOTIFY = 1, MIC = 2, PICK = 3, SAVE = 4;
   private FrameLayout root; private WebView web; private LinearLayout cover; private TextView note; private Button again; private ValueCallback<Uri[]> picking; private PermissionRequest mic; private String saving, loadedFor, go; private boolean dark;
 
   @Override public void onCreate(Bundle b) {
@@ -63,6 +65,8 @@ public class Main extends Activity implements Engine.Listener {
   @Override public void failed(String why) { cover.setVisibility(View.VISIBLE); note.setText("Stoke couldn’t start.\n\n" + (why == null ? "" : why.length() > 500 ? why.substring(why.length() - 500) : why)); again.setVisibility(View.VISIBLE); }
   @Override public void message(JSONObject m) {
     if (m.has("share")) try { Uri u = Share.CARD; Intent i = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, u).putExtra(Intent.EXTRA_TEXT, m.optString("share")).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); i.setClipData(ClipData.newRawUri("", u)); startActivity(Intent.createChooser(i, null)); } catch (ActivityNotFoundException e) { toast("No app on this phone can share pictures"); }
+    if (m.has("shareText")) { shared = false; PendingIntent done = PendingIntent.getBroadcast(this, 2, new Intent(this, Alarm.class).setAction("io.github.stix2023.stoke.SHARED"), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE); startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.optString("shareText")).putExtra(Intent.EXTRA_SUBJECT, "Try Stoke"), null, done.getIntentSender())); }
+    if ("widget".equals(m.optString("open"))) { AppWidgetManager w = AppWidgetManager.getInstance(this); if (!w.isRequestPinAppWidgetSupported() || !w.requestPinAppWidget(new ComponentName(this, Streak.class), null, null)) toast("Press and hold your home screen, tap Widgets, then choose Stoke"); }
     if ("backup".equals(m.optString("open"))) try { startActivity(new Intent(Settings.ACTION_PRIVACY_SETTINGS)); } catch (ActivityNotFoundException e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
     if (m.has("dark")) { dark = m.optBoolean("dark"); look(); }
     if ("notifications".equals(m.optString("ask"))) { if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !(Notes.prefs(this).getBoolean("asked", false) && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) { Notes.prefs(this).edit().putBoolean("asked", true).apply(); requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, NOTIFY); } else startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())); }
@@ -77,7 +81,7 @@ public class Main extends Activity implements Engine.Listener {
   private String at() { String u = web == null ? null : web.getUrl(); int h = u == null ? -1 : u.indexOf('#'); return h < 0 ? null : u.substring(h); }
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); String g = route(i); if (g == null) return; if (loadedFor != null && web != null) web.evaluateJavascript("location.hash='" + g + "'", null); else go = g; }
   @Override protected void onStart() { super.onStart(); visible = true; if (web == null) return; web.onResume(); Engine.start(this); Notes.allowed(this); }
-  @Override protected void onResume() { super.onResume(); Notes.allowed(this); }
+  @Override protected void onResume() { super.onResume(); Notes.allowed(this); if (shared && web != null) { shared = false; web.postDelayed(() -> { if (web != null) web.evaluateJavascript("dispatchEvent(new Event('app-shared'))", null); }, 400); } }
   @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) look(); }
   @Override protected void onStop() { super.onStop(); visible = false; if (web != null) web.onPause(); Engine.send("{\"hidden\":true}"); }
   @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("at", at()); b.putString("saving", saving); }

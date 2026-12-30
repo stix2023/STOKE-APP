@@ -10,9 +10,10 @@ import org.json.*;
 /** Shows a reminder when its time comes, and sets the next one after a restart or update. */
 public class Alarm extends BroadcastReceiver {
   @Override public void onReceive(Context c, Intent in) {
-    if (!"io.github.stix2023.stoke.ALARM".equals(in.getAction())) { Notes.schedule(c); return; }
+    if ("io.github.stix2023.stoke.SHARED".equals(in.getAction())) { Main.shared = true; return; } // an app was chosen in the share menu
+    if (!"io.github.stix2023.stoke.ALARM".equals(in.getAction())) { Notes.schedule(c); Streak.refresh(c); return; }
     final PendingResult done = goAsync(); final Context a = c.getApplicationContext(); final PowerManager.WakeLock w = a.getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "stoke:reminder"); w.acquire(30000);
-    new Thread(() -> { try { fire(a); } catch (Exception e) { Log.e(Engine.TAG, "Reminder", e); } finally { Notes.schedule(a); if (w.isHeld()) w.release(); done.finish(); } }, "stoke-alarm").start();
+    new Thread(() -> { try { fire(a); } catch (Exception e) { Log.e(Engine.TAG, "Reminder", e); } finally { Notes.schedule(a); Streak.refresh(a); if (w.isHeld()) w.release(); done.finish(); } }, "stoke-alarm").start();
   }
   private void fire(Context c) throws Exception {
     JSONArray l = Notes.planned(c); long now = System.currentTimeMillis(); JSONObject n = null;

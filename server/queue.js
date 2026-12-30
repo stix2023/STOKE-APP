@@ -10,6 +10,8 @@ import { computeStreak, isMilestone } from './streak.js';
 export const preset = (id) => { const r = get('SELECT * FROM presets WHERE id=?', id) || get('SELECT * FROM presets WHERE id=1'); return { id: r.id, name: r.name, config: { ...DEFAULT_PRESET, ...JSON.parse(r.config) } }; };
 let skipped = ''; // cards put aside for later in this sitting
 const live = (t) => `c.suspended=0 AND c.buried<${t}`;
+/** A card's question on one line, without the marks that only matter to the maths renderer. */
+export const plainLabel = (s) => String(s || '').replace(/\\[()[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 140);
 /** A deck's colours, or those of the nearest deck above it. */
 export function lookOf(name) { const parts = String(name || '').split('::'); const out = {}; for (; parts.length; parts.pop()) { const l = get('SELECT look FROM decks WHERE name=?', parts.join('::'))?.look; if (l) for (const [k, v] of Object.entries(JSON.parse(l))) out[k] ??= v; } return out; }
 const tomorrow = () => dayStart(today() + 1, tz(), settings().rollover);
@@ -80,7 +82,7 @@ export function cardView(cid) {
   const n = get('SELECT * FROM notes WHERE id=?', c.nid); const nt = notetype(n.ntid); const deck = get('SELECT name FROM decks WHERE id=?', c.odid || c.did)?.name ?? '';
   const tpl = nt.templates[nt.cloze ? 0 : c.ord] ?? nt.templates[0]; const cfg = homeCfg(c); const o = outcomes(c, cfg, elapsedOf(c)); const pv = previewOnly(c);
   const r = renderCard({ nt, tpl, ord: c.ord, fields: fieldMap(nt, n.flds), special: { Tags: n.tags.trim(), Deck: deck, Subdeck: deck.split('::').pop(), Card: tpl.name, Type: nt.name, CardFlag: c.flag ? `flag${c.flag}` : '' } });
-  return { id: c.id, nid: c.nid, state: c.state, flag: c.flag, marked: / marked /i.test(n.tags), color: c.color || lookOf(deck).card || null, ownColor: c.color, label: (n.sfld || n.first || '').slice(0, 140), deck, css: nt.css, ord: c.ord, ...r,
+  return { id: c.id, nid: c.nid, state: c.state, flag: c.flag, marked: / marked /i.test(n.tags), color: c.color || lookOf(deck).card || null, ownColor: c.color, label: plainLabel(n.sfld || n.first), deck, css: nt.css, ord: c.ord, ...r,
     preview: pv, intervals: pv ? { 1: 'again', 2: '', 3: '', 4: 'done' } : { 1: human(o[1]), 2: human(o[2]), 3: human(o[3]), 4: human(o[4]) },
     autoplay: cfg.autoplay, showTimer: cfg.showTimer, maxAnswerSecs: cfg.maxAnswerSecs };
 }
