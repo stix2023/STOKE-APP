@@ -15,7 +15,7 @@ export const net = { fetch: (...a) => fetch(...a), wait: (ms) => new Promise((r)
 const file = path.resolve(import.meta.dirname, '..', 'google-client.json');
 export function client() {
   const own = D.getRaw('gclient'); if (own) return own; if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) return { id: process.env.GOOGLE_CLIENT_ID, secret: process.env.GOOGLE_CLIENT_SECRET };
-  try { const c = JSON.parse(fs.readFileSync(file, 'utf8')); return c.id && c.secret ? { id: c.id, secret: c.secret } : null; } catch { return null; }
+  try { let c = JSON.parse(fs.readFileSync(file, 'utf8')); const g = c.installed || c.web; if (g) c = { id: g.client_id, secret: g.client_secret }; return c.id && c.secret ? { id: c.id, secret: c.secret } : null; } catch { return null; }
 }
 async function post(url, body) {
   let r; try { r = await net.fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body).toString(), signal: AbortSignal.timeout(30000) }); } catch { throw bad('Can’t reach Google. Check your internet connection.', 502); }
