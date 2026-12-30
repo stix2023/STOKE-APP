@@ -34,7 +34,7 @@ public class Main extends Activity implements Engine.Listener {
     again = new Button(this); again.setText("Try again"); again.setVisibility(View.GONE); again.setOnClickListener(x -> { note.setText("Starting Stoke…"); again.setVisibility(View.GONE); Engine.retry(this); }); LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.topMargin = 20 * d; cover.addView(again, l); root.addView(cover, -1, -1);
   }
   private void web() {
-    web = new WebView(this); web.setBackgroundColor(getColor(R.color.page)); WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setMediaPlaybackRequiresUserGesture(false); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setUserAgentString(s.getUserAgentString() + " StokeApp/1"); root.addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
+    web = new WebView(this); web.setDefaultFocusHighlightEnabled(false); /* otherwise Android shades the whole page when a keyboard is used */ web.setBackgroundColor(getColor(R.color.page)); WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setMediaPlaybackRequiresUserGesture(false); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setUserAgentString(s.getUserAgentString() + " StokeApp/1"); root.addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
     web.setWebViewClient(new WebViewClient() {
       @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r) { if (r.getUrl().toString().startsWith(Engine.URL + "/")) return false; if (r.isForMainFrame()) open(r.getUrl()); return true; }
       @Override public void onPageFinished(WebView w, String u) { if (u.startsWith(Engine.URL)) cover.setVisibility(View.GONE); }
