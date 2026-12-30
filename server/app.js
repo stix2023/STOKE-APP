@@ -20,6 +20,7 @@ import { findCards } from './search.js';
 import { parseSteps } from './sched.js';
 import { renderCard } from './render.js';
 import { validTz, dayToISO } from './time.js';
+import { isMilestone } from './streak.js';
 
 const { all, get, run, undoable } = D; const { bad } = N;
 const root = path.resolve(import.meta.dirname, '..'); const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -49,11 +50,13 @@ export function createApp() {
   for (const n of ['PRIVACY', 'TERMS']) app.get(`/legal/${n.toLowerCase()}.md`, (req, res) => { res.set('Cache-Control', 'no-cache'); res.type('text/plain'); res.sendFile(`${n}.md`, { root }); });
 
   /* ---- Signing in ---- */
-  const fails = []; const json = express.json({ limit: '30mb' });
+  const fails = []; const WAIT = 15 * 60000; const json = express.json({ limit: '30mb' });
   const signIn = (req, res) => { const t = crypto.randomBytes(32).toString('base64url'); run('DELETE FROM sessions WHERE seen<?', Date.now() - 90 * 864e5); run('INSERT INTO sessions VALUES(?,?,?)', sha(t), Date.now(), Date.now()); res.cookie('stoke', t, { httpOnly: true, sameSite: 'lax', secure: req.secure, maxAge: 365 * 864e5, path: '/' }); };
   app.post('/api/login', json, (req, res) => {
-    const cut = Date.now() - 15 * 60000; while (fails[0] < cut) fails.shift(); if (fails.length >= 15) throw bad('Too many attempts. Wait 15 minutes and try again.', 429);
-    if (!checkPassword(req.body?.password ?? '', D.getRaw('password'))) { fails.push(Date.now()); throw bad('That password isn’t right', 401); } signIn(req, res); res.json({ ok: true });
+    const cut = Date.now() - WAIT; while (fails[0]?.at < cut) fails.shift();
+    // Counted per address, so a stranger guessing doesn't lock you out. The overall limit is a backstop against guessing from many addresses.
+    if (fails.length >= 1000 || fails.filter((f) => f.ip === req.ip).length >= 15) throw bad('Too many attempts. Wait 15 minutes and try again.', 429);
+    if (!checkPassword(req.body?.password ?? '', D.getRaw('password'))) { fails.push({ at: Date.now(), ip: req.ip }); throw bad('That password isn’t right', 401); } signIn(req, res); res.json({ ok: true });
   });
   app.use(['/api', '/media'], (req, res, nx) => { if (H.signedIn(cookie(req, 'stokeapp'))) return nx(); const t = cookie(req, 'stoke'); const s = t && get('SELECT * FROM sessions WHERE token=?', sha(t)); if (!s) return res.status(401).json({ error: 'Please sign in' }); if (Date.now() - s.seen > 864e5) run('UPDATE sessions SET seen=? WHERE token=?', Date.now(), s.token); nx(); });
   app.get('/media/:name', (req, res) => { res.set({ 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:", 'Cache-Control': 'private, max-age=86400' }); res.sendFile(path.basename(req.params.name), { root: D.mediaDir(), dotfiles: 'deny' }, (e) => { if (e && !res.headersSent) res.status(404).end(); }); });
@@ -121,7 +124,9 @@ export function createApp() {
   app.post('/api/notes/change-type', (req, res) => { const { nids, to, fmap, tmap } = req.body; N.changeNotetype(ids(nids), to, fmap, tmap); res.json({ ok: true }); });
   app.post('/api/notes/find-replace', (req, res) => res.json({ count: N.findReplace(noteIds(ids(req.body.ids)), req.body) }));
   const noteIds = (c) => [...new Set(N.chunk(c).flatMap((x) => all(`SELECT nid FROM cards WHERE id IN (${N.inList(x)})`).map((r) => r.nid)))];
-  app.post('/api/cards/op', (req, res) => { N.cardOp(ids(req.body.ids), req.body.op, req.body.arg); res.json({ undo: D.undoLabel() }); });
+  app.post('/api/cards/op', (req, res) => { const had = Q.counted(); N.cardOp(ids(req.body.ids), req.body.op, req.body.arg); let streak = null;
+    if (!had && Q.counted()) { const s = Q.streakInfo(); streak = { ...s, milestone: isMilestone(s.current) }; P.celebrate(streak).catch((e) => console.error('Push failed:', e.message)); L.soon(0); }
+    res.json({ undo: D.undoLabel(), streak }); });
   app.post('/api/cards/delete', (req, res) => { N.deleteCards(ids(req.body.ids), 'Delete cards'); res.json({ ok: true }); });
   app.post('/api/cards/mark/:cid', (req, res) => { const c = get('SELECT c.id,n.tags FROM cards c JOIN notes n ON n.id=c.nid WHERE c.id=?', +req.params.cid); if (!c) throw bad('That card no longer exists', 404); const on = !/ marked /i.test(c.tags); N.cardOp([c.id], on ? 'addTags' : 'removeTags', 'marked'); res.json({ marked: on }); });
   app.get('/api/cards/:id', (req, res) => res.json(S.cardInfo(+req.params.id)));

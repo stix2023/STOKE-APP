@@ -73,10 +73,10 @@ async function doSync() {
       if (p.data) changed = apply(p.data, p.hash, { join, replace }) || changed; if (replace) D.setDirty(false); l = save({ rev: p.rev, tag: p.tag, epoch: p.epoch }); s = p;
     }
     if (!D.isDirty() && s.rev > 0 && !l.force) break;
-    const gz = snapshot(); D.setDirty(false); const epoch = l.epoch || crypto.randomUUID(); let r;
-    try { r = await call('push', { base: s.rev, tag: s.tag, data: gz.toString('base64'), hash: sha(gz), epoch, schema: SCHEMA, reminders: reminders() }); } catch (e) { D.setDirty(true); throw e; }
-    if (!r.conflict) { save({ rev: r.rev, tag: r.tag, epoch, force: false }); break; }
-    D.setDirty(true); s = r; if (i >= 4) throw bad('Your devices are all syncing at once. Try again in a minute.', 503);
+    const gz = snapshot(); D.pushStarted(); const epoch = l.epoch || crypto.randomUUID(); let r;
+    try { r = await call('push', { base: s.rev, tag: s.tag, data: gz.toString('base64'), hash: sha(gz), epoch, schema: SCHEMA, reminders: reminders() }); } catch (e) { D.pushEnded(false); throw e; }
+    if (!r.conflict) { save({ rev: r.rev, tag: r.tag, epoch, force: false }); D.pushEnded(true); break; }
+    D.pushEnded(false); s = r; if (i >= 4) throw bad('Your devices are all syncing at once. Try again in a minute.', 503);
   }
   await media(); await backup(); return { changed };
 }

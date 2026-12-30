@@ -1,10 +1,10 @@
 // What to study next, and what happens when you answer.
-import { all, get, run, today, dayOf, settings, tz, undoable, DEFAULT_PRESET, newId, setRaw } from './db.js';
+import { all, get, run, today, dayOf, settings, tz, undoable, DEFAULT_PRESET, newId, setRaw, hooks } from './db.js';
 import { clock, dayStart, DAY } from './time.js';
 import { outcomes, NEW, LEARN, REVIEW, RELEARN } from './sched.js';
 import { renderCard } from './render.js';
-import { notetype, fieldMap, bad, packTags, subtree, emptyFiltered, ensureDeck, nextPos } from './notes.js';
-import { findCards } from './search.js';
+import { notetype, fieldMap, bad, packTags, subtree, emptyFiltered, ensureDeck, nextPos, cleanDeckName, deckByName } from './notes.js';
+import { findCards, deckQuery } from './search.js';
 import { computeStreak, isMilestone } from './streak.js';
 
 export const preset = (id) => { const r = get('SELECT * FROM presets WHERE id=?', id) || get('SELECT * FROM presets WHERE id=1'); return { id: r.id, name: r.name, config: { ...DEFAULT_PRESET, ...JSON.parse(r.config) } }; };
@@ -103,6 +103,8 @@ export function updateToday() {
   if (n < settings().goal) { const k = totals(); if (k.new + k.learn + k.review > 0) return null; }
   run('INSERT INTO streak_days VALUES(?)', t); const s = streakInfo(); return { ...s, milestone: isMilestone(s.current) };
 }
+hooks.changed = updateToday; // burying, suspending or deleting the last card due finishes the day too
+export const counted = () => !!get('SELECT 1 x FROM streak_days WHERE day=?', today());
 export function answer(cid, rating, timeMs) {
   if (![1, 2, 3, 4].includes(rating)) throw bad('Bad rating');
   const c = get('SELECT * FROM cards WHERE id=?', cid); if (!c) throw bad('That card no longer exists', 404);
@@ -140,14 +142,14 @@ export function rebuildFiltered(id) {
 }
 export function createFiltered(name, f) {
   return undoable('Create custom study deck', () => {
-    let nm = name || 'Custom study'; const e = get('SELECT * FROM decks WHERE name=?', nm);
-    let id; if (e?.filtered) id = e.id; else { for (let i = 2; get('SELECT 1 x FROM decks WHERE name=?', nm); i++) nm = `${name} ${i}`; id = ensureDeck(nm); }
+    const base = cleanDeckName(name || 'Custom study'); let nm = base; const e = deckByName(nm);
+    let id; if (e?.filtered) id = e.id; else { for (let i = 2; deckByName(nm); i++) nm = `${base} ${i}`; id = ensureDeck(nm); }
     run('UPDATE decks SET filtered=? WHERE id=?', JSON.stringify({ search: f.search || '', limit: f.limit || 100, order: f.order || 'random', reschedule: f.reschedule !== false }), id);
     const n = rebuildFiltered(id); if (!n) throw bad('No cards match, so there’s nothing to study there'); return { id, count: n };
   });
 }
 export function customStudy(did, { kind, amount, tags }) {
-  const d = get('SELECT * FROM decks WHERE id=?', did); if (!d) throw bad('That deck no longer exists', 404); const n = Math.max(1, Math.min(9999, amount | 0)); const q = `deck:"${d.name}"`;
+  const d = get('SELECT * FROM decks WHERE id=?', did); if (!d) throw bad('That deck no longer exists', 404); const n = Math.max(1, Math.min(9999, amount | 0)); const q = deckQuery(d.name);
   if (kind === 'moreNew' || kind === 'moreReviews') {
     return undoable('Increase today’s limit', () => {
       const t = today();

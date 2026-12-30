@@ -82,7 +82,7 @@ public class Main extends Activity implements Engine.Listener {
   @Override protected void onStop() { super.onStop(); visible = false; if (web != null) web.onPause(); Engine.send("{\"hidden\":true}"); }
   @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("at", at()); b.putString("saving", saving); }
   @Override protected void onDestroy() { super.onDestroy(); if (web != null) { Engine.listen(null); root.removeView(web); web.destroy(); web = null; } }
-  @Override public void onBackPressed() { String a = at(); if (web != null && web.canGoBack() && a != null && !a.equals("#/")) web.goBack(); else moveTaskToBack(true); }
+  @Override public void onBackPressed() { String u = web == null ? null : web.getUrl(); if (u != null && u.startsWith(Engine.URL + "/api/")) { web.loadUrl(Engine.URL + "/"); return; } /* an error page, so go back to Stoke */ String a = at(); if (web != null && web.canGoBack() && a != null && !a.equals("#/")) web.goBack(); else moveTaskToBack(true); }
   @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) { boolean ok = r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED; if (code == NOTIFY) Notes.allowed(this); if (code == MIC && mic != null) { if (ok) mic.grant(mic.getResources()); else mic.deny(); mic = null; } }
   @Override protected void onActivityResult(int code, int result, Intent d) {
     if (code == PICK && picking != null) { Uri[] u = null; if (result == RESULT_OK && d != null) { ClipData c = d.getClipData(); if (c != null) { u = new Uri[c.getItemCount()]; for (int i = 0; i < u.length; i++) u[i] = c.getItemAt(i).getUri(); } else if (d.getData() != null) u = new Uri[] { d.getData() }; } picking.onReceiveValue(u); picking = null; }

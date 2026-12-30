@@ -123,7 +123,7 @@ function setupUndo() {
 /* ---- Change tracking for sync ---- */
 export const SYNC_TABLES = { presets: 'id', decks: 'id', notetypes: 'id', notes: 'id', cards: 'id', revlog: 'id', streak_days: 'day', focus: 'id', docs: 'id' };
 function setupSync() {
-  db.exec("CREATE TEMP TABLE sync_on(v INTEGER); INSERT INTO sync_on VALUES(1); INSERT OR IGNORE INTO sync_meta VALUES('dirty',1);");
+  db.exec("CREATE TEMP TABLE sync_on(v INTEGER); INSERT INTO sync_on VALUES(1); INSERT OR IGNORE INTO sync_meta VALUES('dirty',1); INSERT OR IGNORE INTO sync_meta VALUES('pushing',0); UPDATE sync_meta SET v=1 WHERE k='dirty' AND EXISTS(SELECT 1 FROM sync_meta WHERE k='pushing' AND v=1); UPDATE sync_meta SET v=0 WHERE k='pushing';");
   const on = '(SELECT v FROM sync_on)=1'; const dirty = "UPDATE sync_meta SET v=1 WHERE k='dirty' AND v<>1;"; const log = (t, id, del) => `INSERT INTO sync_log(tbl,id,at,del) VALUES('${t}',${id},now_ms(),${del}) ON CONFLICT(tbl,id) DO UPDATE SET at=excluded.at,del=excluded.del;`;
   for (const [t, k] of Object.entries(SYNC_TABLES)) {
     // History is only ever added to, so a new row needs no entry unless it was deleted before.
@@ -138,12 +138,17 @@ export const prep = (sql) => db.prepare(sql);
 export const tracking = (on) => run('UPDATE sync_on SET v=?', on ? 1 : 0);
 export const isDirty = () => get("SELECT v FROM sync_meta WHERE k='dirty'").v === 1;
 export const setDirty = (v) => run("UPDATE sync_meta SET v=? WHERE k='dirty'", v ? 1 : 0);
+/** Changes made during an upload mark us dirty again. If the app is killed before the upload is confirmed, the next start sees `pushing` and sends everything again. */
+export const pushStarted = () => tx(() => { setDirty(false); run("UPDATE sync_meta SET v=1 WHERE k='pushing'"); });
+export const pushEnded = (ok) => tx(() => { if (!ok) setDirty(true); run("UPDATE sync_meta SET v=0 WHERE k='pushing'"); });
+/** `changed` runs inside every undoable change except a review, which looks after the streak itself. */
+export const hooks = { changed: () => {} };
 export function undoable(label, fn, meta = null) {
   return tx(() => {
     if (get('SELECT active a FROM undo_state').a) return fn();
     const id = Number(run('INSERT INTO undo_groups(label,meta) VALUES(?,?)', label, meta && JSON.stringify(meta)).lastInsertRowid);
     run('UPDATE undo_state SET active=?', id);
-    const r = fn();
+    const r = fn(); if (label !== 'Review') hooks.changed();
     run('UPDATE undo_state SET active=0');
     if (!get('SELECT 1 x FROM undo_log WHERE grp=? LIMIT 1', id)) run('DELETE FROM undo_groups WHERE id=?', id);
     const old = get('SELECT id FROM undo_groups ORDER BY id DESC LIMIT 1 OFFSET 50');

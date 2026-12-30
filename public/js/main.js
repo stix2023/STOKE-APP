@@ -9,6 +9,7 @@ async function route() {
   try { const off = await fn(box, arg, new URLSearchParams(qs)); if (my !== seq) { off?.(); return; } leave = off; view.replaceChildren(box); scrollTo(0, 0); box.querySelector('[data-focus]')?.focus(); if (k === 'add' && matchMedia('(hover:hover)').matches) box.querySelector('.rich')?.focus(); } catch (e) { if (my !== seq || e.status === 401) return; view.replaceChildren(h('div.done', {}, h('h1', {}, 'That didn’t load'), h('p', {}, e.message), h('div.row.center', {}, h('button.btn.primary', { onclick: route }, 'Try again'), h('a.btn', { href: '#/' }, 'Back to decks')))); } chip();
 }
 function login() {
+  if ($app.querySelector('main.login form')) return; // already asking, so keep what's been typed
   leave?.(); leave = null; delete document.body.dataset.view; const pw = h('input', { type: 'password', autocomplete: 'current-password', required: true }); const err = h('p.warn', { hidden: true }); $app.replaceChildren(h('main.login', {}, ember(true, 120), h('h1', {}, 'Stoke'), h('p', {}, 'Flashcards that come back at the right time.'), h('form', { onsubmit: async (e) => { e.preventDefault(); err.hidden = true; try { await api('/login', { body: { password: pw.value } }); start(); } catch (x) { err.textContent = x.message; err.hidden = false; pw.select(); } } }, field('Password', pw), err, h('button.btn.primary', {}, 'Sign in')), legalLine())); pw.focus();
 }
 async function start() {

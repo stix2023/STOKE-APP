@@ -10,6 +10,7 @@ function serialize(el) {
   if (s === '<br>' || s === '<div><br></div>') s = ''; return s;
 }
 const mediaTag = (n, type) => (type.startsWith('image/') ? `<img src="${mediaUrl(n)}">` : `[sound:${n}]`);
+const bareTag = (n, type) => (type.startsWith('image/') ? `<img src="${n.replace(/&/g, '&amp;')}">` : mediaTag(n, type)); // as notes store it
 
 class RichField {
   constructor(name, html, ed) {
@@ -24,7 +25,7 @@ class RichField {
   get() { if (!this.code.hidden) return this.code.value; const s = serialize(this.box); return s === this.loaded ? this.original : s; }
   toggle() { const v = this.get(); if (this.code.hidden) { this.code.value = v; this.code.hidden = false; this.box.hidden = true; this.code.focus(); } else { this.box.innerHTML = cleanHtml(v); this.original = v; this.loaded = serialize(this.box); this.code.hidden = true; this.box.hidden = false; this.box.focus(); } }
   insert(html) { if (!this.code.hidden) { this.code.setRangeText(html, this.code.selectionStart, this.code.selectionEnd, 'end'); } else { this.box.focus(); document.execCommand('insertHTML', false, html); } this.ed.changed(this); }
-  async files(list) { for (const f of list) { if (!/^(image|audio|video)\//.test(f.type)) { toast('Only images, audio and video can be added', { error: true }); continue; } this.insert(mediaTag(await upload(f), f.type)); } }
+  async files(list) { for (const f of list) { if (!/^(image|audio|video)\//.test(f.type)) { toast('Only images, audio and video can be added', { error: true }); continue; } const n = await upload(f); this.insert((this.code.hidden ? mediaTag : bareTag)(n, f.type)); } }
   async paste(e) { const fs = [...(e.clipboardData?.files || [])]; const html = e.clipboardData.getData('text/html'); if (fs.length && !html) { e.preventDefault(); return this.files(fs); } if (html) { e.preventDefault(); const d = h('div'); d.innerHTML = cleanHtml(html); d.querySelectorAll('style,script,meta,title').forEach((x) => x.remove()); d.querySelectorAll('*').forEach((x) => { x.removeAttribute('class'); x.removeAttribute('id'); if (!e.shiftKey) x.removeAttribute('style'); }); this.insert(d.innerHTML); } }
 }
 export class NoteEditor {

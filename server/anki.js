@@ -45,7 +45,7 @@ const unent = (s) => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&
 export function mediaRefs(text) {
   const out = new Set();
   for (const m of text.matchAll(/\[sound:(.+?)\]/g)) out.add(unent(m[1]));
-  for (const m of text.matchAll(/<(?:img|audio|video|source|object)\b[^>]*?\b(?:src|data)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/gi)) { const s = unent(m[1] ?? m[2] ?? m[3]); out.add(s); try { out.add(decodeURIComponent(s)); } catch { /* not encoded */ } }
+  for (const m of text.matchAll(/<(?:img|audio|video|source|object)\b[^>]*?\b(?:src|data)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/gi)) { const s = unent(m[1] ?? m[2] ?? m[3]); out.add(s); try { out.add(decodeURIComponent(s)); out.add(decodeURIComponent(s.replace(/^\/media\//, ''))); } catch { /* not encoded */ } }
   for (const m of text.matchAll(/url\(\s*["']?([^"')]+)/gi)) out.add(m[1]);
   return out;
 }
@@ -96,7 +96,7 @@ export function importApkg(buffer, { scheduling = true, update = true } = {}) {
     const nt = (mid) => {
       if (!ntMap.has(mid)) {
         const s = src.nts.get(mid); if (!s) throw bad('This package refers to a missing note type');
-        s.fields.forEach((f) => { f.name = f.name.replace(/[:"{}]/g, '') || 'Field'; });
+        s.fields.forEach((f) => { f.name = f.name.replace(/[:"{}]/g, '').replace(/^[\s#^/]+/, '') || 'Field'; });
         const same = all('SELECT id FROM notetypes WHERE name=? OR name LIKE ?', s.name, `${s.name} %`).map((r) => notetype(r.id)).find((x) => x.cloze === s.cloze && x.templates.length === s.templates.length && x.fields.length === s.fields.length && x.fields.every((f, i) => f.name === s.fields[i].name));
         ntMap.set(mid, same ?? notetype(createNotetype(s)));
       } return ntMap.get(mid);
@@ -190,9 +190,10 @@ export function parseText(text, sepName) {
   if (!sep) { const first = text.split('\n').find((l) => l && !l.startsWith('#')) || ''; sep = ['\t', ';', ',', '|'].find((s) => first.includes(s)) || '\t'; }
   const rows = []; let row = []; let cur = ''; let q = false;
   for (let i = 0; i <= text.length; i++) {
+    if (!q && !row.length && cur === '' && text[i] === '#' && (!i || text[i - 1] === '\n')) { i = text.indexOf('\n', i); if (i < 0) break; continue; } // a comment, unless the # is in quotes
     const c = text[i];
     if (q) { if (c === undefined) q = false; else if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; continue; } else { cur += c; continue; } }
-    if (c === '"' && cur === '') q = true; else if (c === sep) { row.push(cur); cur = ''; } else if (c === '\n' || c === undefined) { row.push(cur.replace(/\r$/, '')); cur = ''; if (row.some((x) => x.trim()) && !row[0].startsWith('#')) rows.push(row); row = []; } else cur += c;
+    if (c === '"' && cur === '') q = true; else if (c === sep) { row.push(cur); cur = ''; } else if (c === '\n' || c === undefined) { row.push(cur.replace(/\r$/, '')); cur = ''; if (row.some((x) => x.trim())) rows.push(row); row = []; } else cur += c;
   }
   const col = (k) => (head[`${k} column`] ? +head[`${k} column`] - 1 : null);
   return { rows, separator: Object.entries(SEPS).find(([, v]) => v === sep)?.[0] ?? sep, html: head.html === 'true', columns: rows.reduce((a, r) => Math.max(a, r.length), 0), tagsCol: col('tags'), deckCol: col('deck'), notetypeCol: col('notetype'), guidCol: col('guid'), deck: head.deck, notetype: head.notetype };

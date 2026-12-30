@@ -1,4 +1,4 @@
-import { h, api, act, S, icon, ember, weekStrip, plural, menu, prompt, confirmBox, dialog, toast, undoToast, field, undo } from './lib.js';
+import { h, api, act, S, icon, ember, weekStrip, plural, menu, prompt, confirmBox, dialog, toast, undoToast, field, undo, deckQuery } from './lib.js';
 import { deckOptionsDialog } from './options.js';
 
 export async function loadHome() { const d = await api('/home'); S.settings = d.settings; S.streak = d.streak; S.undo = d.undo; S.decks = d.decks; return d; }
@@ -33,7 +33,7 @@ function deckMenu(btn, k, reload) {
   const name = k.name.split('::').pop(); const f = k.filtered; const go = (x) => { location.hash = x; };
   menu(btn, [
     f && ['Rebuild', async () => { const r = await api(`/filtered/${k.id}/rebuild`, { method: 'POST' }); toast(`${plural(r.count, 'card')} added`); reload(); }], f && ['Return cards to their decks', async () => { await api(`/filtered/${k.id}/empty`, { method: 'POST' }); reload(); }], f && ['Change search', () => filteredDialog(k, reload)],
-    !f && ['Options', () => deckOptionsDialog(k, reload)], !f && ['Custom study', () => customStudy(k)], !f && ['Add cards', () => { localStorage.setItem('deck', k.id); go('#/add'); }], ['Browse cards', () => go(`#/browse?q=${encodeURIComponent(`deck:"${k.name}"`)}`)], '-',
+    !f && ['Options', () => deckOptionsDialog(k, reload)], !f && ['Custom study', () => customStudy(k)], !f && ['Add cards', () => { localStorage.setItem('deck', k.id); go('#/add'); }], ['Browse cards', () => go(`#/browse?q=${encodeURIComponent(deckQuery(k.name))}`)], '-',
     ['Rename or move', async () => { const n = await prompt('Rename deck', { label: 'Deck name', value: k.name, hint: 'Use :: to put it inside another deck' }); if (n) { await api(`/decks/${k.id}`, { method: 'PATCH', body: { name: n } }); reload(); } }], !f && ['Description', async () => { const n = await prompt('Deck description', { label: 'Shown when you open the deck', value: k.description }); if (n !== null) { await api(`/decks/${k.id}`, { method: 'PATCH', body: { description: n } }); reload(); } }], !f && ['Export', () => go(`#/import?deck=${k.id}`)], '-',
     ['Delete', async () => { if (f || !k.total || await confirmBox(`Delete “${name}”?`, `This deletes ${plural(k.total, 'card')}, including any decks inside it. You can undo it right after.`, 'Delete deck')) { await api(`/decks/${k.id}`, { method: 'DELETE' }); reload(); undoToast('Deck deleted', reload); } }, { danger: true }]]);
 }

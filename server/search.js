@@ -3,7 +3,9 @@ import { get, all, today, tz, settings } from './db.js';
 import { bad } from './notes.js';
 import { dayStart } from './time.js';
 
-const like = (s) => s.replace(/\\\*/g, '\x01').replace(/\\_/g, '\x02').replace(/[\\%]/g, '\\$&').replace(/\*/g, '%').replace(/\x01/g, '*').replace(/\x02/g, '\\_');
+const like = (s) => s.replace(/\\\\/g, '\x04').replace(/\\\*/g, '\x01').replace(/\\_/g, '\x02').replace(/[\\%]/g, '\\$&').replace(/\*/g, '%').replace(/\x01/g, '*').replace(/\x02/g, '\\_').replace(/\x04/g, '\\\\');
+/** Finds exactly this deck and what's inside it, even if its name has characters that mean something in a search. */
+export const deckQuery = (name) => `deck:"${name.replace(/[\\*_]/g, '\\$&')}"`;
 
 function tokenize(q) {
   const out = []; let i = 0;
