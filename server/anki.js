@@ -7,7 +7,7 @@ import zlib from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
 import { unzipSync, zipSync } from 'fflate';
 import { all, get, run, tx, clearUndo, mediaDir, newId, today, dayOf, tz, settings, stripHtml, undoable } from './db.js';
-import { bad, notetype, createNotetype, insertNote, generateCards, ensureDeck, subtree, chunk, inList, packTags } from './notes.js';
+import { color, bad, notetype, createNotetype, insertNote, generateCards, ensureDeck, subtree, chunk, inList, packTags } from './notes.js';
 import { preset } from './queue.js';
 import { replay, memoryFromSm2, parseSteps } from './sched.js';
 import { clock, dayStart } from './time.js';
@@ -131,13 +131,25 @@ export function importApkg(buffer, { scheduling = true, update = true } = {}) {
       revs.forEach((r, i) => { const prev = r.type === 0 ? (i === 0 ? 0 : 1) : r.type === 2 ? 3 : 2; res.reviews += Number(run('INSERT OR IGNORE INTO revlog(id,cid,did,rating,prev,kind,ivl,last_ivl,time_ms,day,imported) VALUES(?,?,?,?,?,?,?,?,?,?,1)', r.id, id, did, r.ease, prev, Math.min(3, r.type), r.ivl, r.lastIvl, r.time, dayOf(r.id)).changes); });
     }
     for (const id of newNotes) if (!get('SELECT 1 x FROM cards WHERE nid=?', id)) generateCards(id, 1);
+    dress(extras(files), newNotes);
     run('DELETE FROM notes WHERE id NOT IN (SELECT nid FROM cards)'); clearUndo();
   });
   return res;
 }
 
 /* ---- Export (legacy schema 11, readable by every Anki version) ---- */
-export function exportApkg({ did = null, scheduling = true, media = true }) {
+/** A deck sent from Stoke is an ordinary Anki package with one more file, for its colours. */
+const EXTRA = 'stoke.json';
+function extras(files) { try { return files[EXTRA]?.length < 5e6 ? JSON.parse(Buffer.from(files[EXTRA]).toString()) : null; } catch { return null; } }
+const tidy = (c) => { try { return color(c); } catch { return null; } };
+function dress(x, fresh) {
+  if (!x || typeof x !== 'object') return; for (const [name, l] of Object.entries(x.looks || {}).slice(0, 2000)) { const d = get('SELECT id,look FROM decks WHERE name=?', String(name)); const o = {}; for (const k of ['deck', 'card']) if (tidy(l?.[k])) o[k] = tidy(l[k]); if (d && !d.look && Object.keys(o).length) run('UPDATE decks SET look=? WHERE id=?', JSON.stringify(o), d.id); }
+  for (const c of Array.isArray(x.colors) ? x.colors : []) { const n = Array.isArray(c) && tidy(c[2]) && get('SELECT id FROM notes WHERE guid=?', String(c[0])); if (n && fresh.has(n.id)) run('UPDATE cards SET color=? WHERE nid=? AND ord=?', tidy(c[2]), n.id, Number(c[1]) || 0); }
+}
+export function peek(buffer) { let f; try { f = unzipSync(buffer, { filter: (e) => (e.name === EXTRA && e.originalSize < 5e6) }); } catch { throw bad('That file isn’t a deck'); } const x = extras(f); return x ? { name: String(x.name || 'Shared deck').slice(0, 120), cards: Number(x.cards) || 0 } : { name: null, cards: 0 }; }
+export const fileName = (name) => `${safeName(String(name).split('::').pop()).replace(/["%#?]/g, '').slice(0, 80).trim() || 'deck'}.apkg`;
+export function exportApkg({ did = null, scheduling = true, media = true, share = false }) {
+  const above = share && did ? get('SELECT name FROM decks WHERE id=?', did)?.name.split('::').slice(0, -1).join('::') : ''; const nameOf = (id) => { const n = get('SELECT name FROM decks WHERE id=?', id)?.name ?? 'Default'; return above && n.startsWith(`${above}::`) ? n.slice(above.length + 2) : n; };
   const dids = did ? subtree(did).map((d) => d.id) : all('SELECT id FROM decks').map((d) => d.id);
   const cards = all(`SELECT * FROM cards WHERE did IN (${inList(dids)}) OR odid IN (${inList(dids)})`);
   if (!cards.length) throw bad('There are no cards to export');
@@ -150,7 +162,7 @@ export function exportApkg({ did = null, scheduling = true, media = true }) {
   }
   const deckRow = (id, name) => ({ id, name, mod: secs, usn: -1, lrnToday: [0, 0], revToday: [0, 0], newToday: [0, 0], timeToday: [0, 0], collapsed: false, browserCollapsed: false, desc: '', dyn: 0, conf: 1, extendNew: 0, extendRev: 0 });
   const decks = { 1: deckRow(1, get('SELECT name FROM decks WHERE id=1')?.name ?? 'Default') };
-  for (const id of new Set(cards.map((c) => c.odid || c.did))) decks[id] = deckRow(id, get('SELECT name FROM decks WHERE id=?', id).name);
+  for (const id of new Set(cards.map((c) => c.odid || c.did))) decks[id] = deckRow(id, nameOf(id));
   const tmp = path.join(os.tmpdir(), `stoke-${crypto.randomUUID()}.db`);
   try {
     const d = new DatabaseSync(tmp);
@@ -177,6 +189,7 @@ export function exportApkg({ did = null, scheduling = true, media = true }) {
       const refs = new Set(); for (const n of notes) mediaRefs(n.flds).forEach((r) => refs.add(r)); for (const m of Object.values(models)) mediaRefs(m.css + m.tmpls.map((x) => x.qfmt + x.afmt).join(' ')).forEach((r) => refs.add(r));
       for (const r of refs) { if (path.basename(r) !== r) continue; const f = path.join(mediaDir(), r); if (fs.existsSync(f)) { map[i] = r; zip[i++] = fs.readFileSync(f); } }
     }
+    if (share) { const looks = {}; for (const id of dids) { const l = get('SELECT look FROM decks WHERE id=?', id)?.look; if (l) looks[nameOf(id)] = JSON.parse(l); } const guid = new Map(notes.map((n) => [n.id, n.guid])); zip[EXTRA] = Buffer.from(JSON.stringify({ v: 1, name: did ? nameOf(did) : 'Stoke decks', cards: cards.length, looks, colors: cards.filter((c) => c.color).map((c) => [guid.get(c.nid), c.ord, c.color]) })); }
     zip.media = Buffer.from(JSON.stringify(map)); return Buffer.from(zipSync(zip, { level: 1 }));
   } finally { fs.rmSync(tmp, { force: true }); }
 }

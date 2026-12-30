@@ -6,6 +6,7 @@ import { renderCard } from './render.js';
 import { notetype, fieldMap, bad, inList, packTags, subtree, emptyFiltered, ensureDeck, nextPos } from './notes.js';
 import { findCards } from './search.js';
 import { computeStreak, isMilestone } from './streak.js';
+import { examOf, dayOfDate, pace, settle, shareOf } from './planner.js';
 
 export const preset = (id) => { const r = get('SELECT * FROM presets WHERE id=?', id) || get('SELECT * FROM presets WHERE id=1'); return { id: r.id, name: r.name, config: { ...DEFAULT_PRESET, ...JSON.parse(r.config) } }; };
 let skipped = ''; // cards put aside for later in this sitting
@@ -21,11 +22,11 @@ export function deckTree() {
   const t = today(); const now = clock.now(); const byId = new Map();
   const decks = all('SELECT * FROM decks').map((d) => ({ ...d, filtered: d.filtered && JSON.parse(d.filtered), extra: d.extra && JSON.parse(d.extra) }));
   decks.sort((a, b) => { const x = a.name.toLowerCase().split('::'), y = b.name.toLowerCase().split('::'); for (let i = 0; i < Math.min(x.length, y.length); i++) { const c = x[i].localeCompare(y[i], undefined, { numeric: true }); if (c) return c; } return x.length - y.length; });
-  const presets = new Map(all('SELECT id FROM presets').map((p) => [p.id, preset(p.id)])); const names = new Map();
+  const presets = new Map(all('SELECT id FROM presets').map((p) => [p.id, preset(p.id)])); const names = new Map(); const quiet = shareOf(t);
   for (const d of decks) {
     const p = (presets.get(d.preset) || presets.get(1)).config; const ex = d.extra?.day === t ? d.extra : { new: 0, review: 0 };
     d.cfg = p; d.own = { new: 0, learn: 0, review: 0, total: 0, learnNow: 0 }; d.kids = [];
-    d.limNew = d.filtered ? Infinity : p.newPerDay + ex.new; d.limRev = d.filtered ? Infinity : p.reviewsPerDay + ex.review; d.doneNew = d.doneRev = 0;
+    d.limNew = d.filtered ? Infinity : Math.ceil(p.newPerDay * quiet) + ex.new; d.limRev = d.filtered ? Infinity : p.reviewsPerDay + ex.review; d.doneNew = d.doneRev = 0;
     byId.set(d.id, d); names.set(d.name.toLowerCase(), d);
     const cut = d.name.lastIndexOf('::'); d.parent = cut > 0 ? names.get(d.name.slice(0, cut).toLowerCase()) ?? null : null; d.parent?.kids.push(d);
   }
@@ -34,8 +35,14 @@ export function deckTree() {
       sum(state=2 AND (due<=? OR odid<>0) AND ${live(t)}) r, count(*) total FROM cards c GROUP BY did`, tomorrow(), now + settings().learnAhead * 60000, t)) {
     const d = byId.get(r.did); if (d) d.own = { new: r.n, learn: r.l, learnNow: r.ln, review: r.r, total: r.total };
   }
-  for (const r of all('SELECT did, sum(prev=0) n, sum(prev=2) r FROM revlog WHERE day=? AND imported=0 AND kind<>4 GROUP BY did', t)) {
+  for (const r of all('SELECT did, sum(prev=0) n, sum(prev=2) r FROM revlog WHERE day=? AND imported=0 AND kind<4 GROUP BY did', t)) {
     for (let d = byId.get(r.did); d; d = d.parent) { d.doneNew += r.n; d.doneRev += r.r; }
+  }
+  // An exam raises the number of new cards just enough to get through them all in time.
+  const under = (d, f) => d.own[f] + d.kids.reduce((a, k) => a + (k.filtered ? 0 : under(k, f)), 0);
+  for (const d of decks) if (d.exam && !d.filtered && dayOfDate(d.exam) >= t) {
+    const left = under(d, 'new'); const need = pace(dayOfDate(d.exam), left, d.doneNew, t); d.plan = { date: d.exam, days: dayOfDate(d.exam) - t, left, need, total: under(d, 'total') };
+    (function lift(x) { x.limNew = Math.max(x.limNew, need); x.kids.forEach(lift); })(d); for (let p = d.parent; p; p = p.parent) p.limNew = Math.max(p.limNew, need + p.doneNew - d.doneNew);
   }
   const visit = (d) => {
     const s = { ...d.own }; for (const k of d.kids) { visit(k); if (k.filtered && !d.filtered) { /* counts of nested custom study decks still roll up */ } for (const f of Object.keys(s)) s[f] += k.counts[f]; }
@@ -74,13 +81,15 @@ export function pick(did, tree = deckTree()) {
 }
 const human = (o) => { if (o.secs == null) { const d = o.ivl; return d < 31 ? `${d}d` : d < 365 ? `${+(d / 30.4).toFixed(1)}mo` : `${+(d / 365).toFixed(1)}y`; } const s = o.secs; return s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)}m` : s < 86400 ? `${+(s / 3600).toFixed(1)}h` : `${Math.round(s / 86400)}d`; };
 const homeCfg = (c) => preset(get('SELECT preset p FROM decks WHERE id=?', c.odid || c.did)?.p ?? 1).config;
+/** The four outcomes, settled on real days: around easy days, and back before an exam. */
+function outlook(c, cfg) { const o = outcomes(c, cfg, elapsedOf(c)); const exam = examOf(get('SELECT name FROM decks WHERE id=?', c.odid || c.did)?.name); for (const g of [1, 2, 3, 4]) if (o[g].state === REVIEW) o[g].ivl = settle(o[g].ivl, c, exam); return o; }
 const elapsedOf = (c) => (c.last_review ? Math.max(0, today() - dayOf(c.last_review)) : 0);
 const previewOnly = (c) => { if (!c.odid) return false; const f = get('SELECT filtered f FROM decks WHERE id=?', c.did)?.f; return !!f && JSON.parse(f).reschedule === false; };
 
 export function cardView(cid) {
   const c = get('SELECT * FROM cards WHERE id=?', cid); if (!c) throw bad('That card no longer exists', 404);
   const n = get('SELECT * FROM notes WHERE id=?', c.nid); const nt = notetype(n.ntid); const deck = get('SELECT name FROM decks WHERE id=?', c.odid || c.did)?.name ?? '';
-  const tpl = nt.templates[nt.cloze ? 0 : c.ord] ?? nt.templates[0]; const cfg = homeCfg(c); const o = outcomes(c, cfg, elapsedOf(c)); const pv = previewOnly(c);
+  const tpl = nt.templates[nt.cloze ? 0 : c.ord] ?? nt.templates[0]; const cfg = homeCfg(c); const o = outlook(c, cfg); const pv = previewOnly(c);
   const r = renderCard({ nt, tpl, ord: c.ord, fields: fieldMap(nt, n.flds), special: { Tags: n.tags.trim(), Deck: deck, Subdeck: deck.split('::').pop(), Card: tpl.name, Type: nt.name, CardFlag: c.flag ? `flag${c.flag}` : '' } });
   return { id: c.id, nid: c.nid, state: c.state, flag: c.flag, marked: / marked /i.test(n.tags), color: c.color || lookOf(deck).card || null, ownColor: c.color, label: plainLabel(n.sfld || n.first), deck, css: nt.css, ord: c.ord, ...r,
     preview: pv, intervals: pv ? { 1: 'again', 2: '', 3: '', 4: 'done' } : { 1: human(o[1]), 2: human(o[2]), 3: human(o[3]), 4: human(o[4]) },
@@ -121,7 +130,7 @@ export function answer(cid, rating, timeMs) {
       if (rating === 1) run('UPDATE cards SET fpos=(SELECT max(fpos)+1 FROM cards WHERE did=?) WHERE id=?', c.did, cid); else run('UPDATE cards SET did=odid,odid=0,fpos=0 WHERE id=?', cid);
       log(4, c.ivl, c.stability, c.difficulty);
     } else {
-      const o = outcomes(c, cfg, elapsedOf(c))[rating]; const early = c.odid && c.state === REVIEW && c.due > t;
+      const o = outlook(c, cfg)[rating]; const early = c.odid && c.state === REVIEW && c.due > t;
       const due = o.state === REVIEW ? t + o.ivl : o.secs >= 86400 ? dayStart(t + Math.round(o.secs / 86400), tz(), settings().rollover) : now + o.secs * 1000;
       const lapses = c.lapses + (o.lapse ? 1 : 0); const back = c.odid && o.state === REVIEW;
       run('UPDATE cards SET state=?,step=?,due=?,ivl=?,stability=?,difficulty=?,reps=reps+1,lapses=?,last_review=?,did=?,odid=? WHERE id=?', o.state, o.step, due, o.state === REVIEW ? o.ivl : c.state === REVIEW || c.state === RELEARN ? c.ivl : 0, o.stability, o.difficulty, lapses, now, back ? c.odid : c.did, back ? 0 : c.odid, cid);
@@ -150,10 +159,15 @@ export function createFiltered(name, f) {
   return undoable('Create custom study deck', () => {
     let nm = name || 'Custom study'; const e = get('SELECT * FROM decks WHERE name=?', nm);
     let id; if (e?.filtered) id = e.id; else { for (let i = 2; get('SELECT 1 x FROM decks WHERE name=?', nm); i++) nm = `${name} ${i}`; id = ensureDeck(nm); }
-    run('UPDATE decks SET filtered=? WHERE id=?', JSON.stringify({ search: f.search || '', limit: f.limit || 100, order: f.order || 'random', reschedule: f.reschedule !== false }), id);
+    run('UPDATE decks SET filtered=? WHERE id=?', JSON.stringify({ search: f.search || '', limit: f.limit || 100, order: f.order || 'random', reschedule: f.reschedule !== false, ...(f.auto && { auto: true }) }), id);
     const n = rebuildFiltered(id); if (!n) throw bad('No cards match, so there’s nothing to study there'); return { id, count: n };
   });
 }
+/** Cards missed in the last week that haven't been put right since. */
+export const mistakes = () => findCards('mistake:7', { extra: "c.suspended=0 AND c.state IN (0,2) AND (c.odid=0 OR c.did IN (SELECT id FROM decks WHERE filtered LIKE '%\"auto\":true%'))" });
+export function studyMistakes() { letGo(); if (!mistakes().length) throw bad('No mistakes to go over. Nice.'); return createFiltered('My mistakes', { search: 'mistake:7', limit: 50, order: 'lapses', reschedule: false, auto: true }); }
+/** Sends cards from a mistakes session back to their own decks, so a session left halfway doesn't hold on to them. */
+export function letGo() { for (const d of all("SELECT id FROM decks WHERE filtered LIKE '%\"auto\":true%'")) if (get('SELECT 1 x FROM cards WHERE did=?', d.id)) emptyFiltered(d.id); }
 export function customStudy(did, { kind, amount, tags }) {
   const d = get('SELECT * FROM decks WHERE id=?', did); if (!d) throw bad('That deck no longer exists', 404); const n = Math.max(1, Math.min(9999, amount | 0)); const q = `deck:"${d.name}"`;
   if (kind === 'moreNew' || kind === 'moreReviews') {

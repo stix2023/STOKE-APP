@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as D from './db.js';
 import { createApp, initPassword, dailyBackup, restore } from './app.js';
+import { letGo } from './queue.js';
 import { hasCopy, readCopy, setAside } from './phonecopy.js';
 import { startScheduler } from './notify.js';
 import { sync } from './timer.js';
@@ -14,6 +15,7 @@ const app = phone.phone.on; if (app) local.show = async (n) => { if (!phone.noti
 // The Android app signs itself in, so there is no password.
 // A reinstall or a new phone: Android has put our last copy back, so start from that.
 if (app && fresh && hasCopy()) { try { restore(readCopy()); phone.cameBack(); } catch (e) { console.error('Could not use the phone backup:', e.message); setAside(); } }
+D.tx(() => letGo()); // cards from a mistakes session that was cut short
 const first = app ? null : initPassword(); const port = Number(process.env.PORT) || 3000;
 const server = createApp().listen(port, process.env.HOST || '0.0.0.0', (e) => {
   if (e) {

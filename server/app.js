@@ -16,6 +16,9 @@ import * as I from './ai.js';
 import * as F from './docs.js';
 import * as H from './phone.js';
 import { recap } from './recap.js';
+import * as Z from './quiz.js';
+import * as E from './planner.js';
+import { quests } from './quests.js';
 import { BUDDIES } from '../public/js/buddies.js';
 import * as G from './gdrive.js';
 import { findCards } from './search.js';
@@ -72,6 +75,7 @@ export function createApp() {
   const attach = (res, name, data) => { res.attachment(name); res.send(data); };
   const day = () => dayToISO(D.today());
   app.get('/api/export/apkg', (req, res) => attach(res, `stoke-${day()}.apkg`, A.exportApkg({ did: Number(req.query.deck) || null, scheduling: req.query.scheduling !== '0', media: req.query.media !== '0' })));
+  app.get('/api/export/deck/:id', (req, res) => { const d = get('SELECT name FROM decks WHERE id=?', +req.params.id); if (!d) throw bad('That deck no longer exists', 404); attach(res, A.fileName(d.name), A.exportApkg({ did: +req.params.id, scheduling: false, share: true })); });
   app.get('/api/export/text', (req, res) => attach(res, `stoke-${day()}.txt`, Buffer.from(A.exportText(Number(req.query.deck) || null))));
   app.get('/api/backup', (req, res) => attach(res, `stoke-backup-${day()}.zip`, backupZip()));
   app.post('/api/import/text/preview', (req, res) => { const p = A.parseText(String(req.body.text || ''), req.body.separator); res.json({ ...p, count: p.rows.length, rows: p.rows.slice(0, 5) }); });
@@ -82,13 +86,18 @@ export function createApp() {
   /* ---- Home ---- */
   app.get('/api/home', (req, res) => {
     const t = Q.deckTree();
-    res.json({ decks: t.decks.map((d) => ({ id: d.id, name: d.name, preset: d.preset, filtered: d.filtered, description: d.description, look: d.look && JSON.parse(d.look), parent: d.parent?.id ?? null, total: d.counts.total, new: d.counts.new, learn: d.counts.learn, review: d.counts.review })), streak: Q.streakInfo(), settings: D.settings(), undo: D.undoLabel() });
+    res.json({ decks: t.decks.map((d) => ({ id: d.id, name: d.name, preset: d.preset, filtered: d.filtered, description: d.description, look: d.look && JSON.parse(d.look), plan: d.plan || null, parent: d.parent?.id ?? null, total: d.counts.total, new: d.counts.new, learn: d.counts.learn, review: d.counts.review })), streak: Q.streakInfo(), settings: D.settings(), undo: D.undoLabel(), quests: quests(), mistakes: Q.mistakes().length });
   });
   app.get('/api/streak', (req, res) => res.json(Q.streakInfo()));
   app.post('/api/undo', (req, res) => { const u = D.undo(); if (!u) throw bad('Nothing to undo'); res.json({ ...u, undo: D.undoLabel() }); });
 
   /* ---- Studying ---- */
   const skips = (l) => (Array.isArray(l) ? l : []).map(Number).filter((n) => Number.isSafeInteger(n) && n > 0).slice(0, 500);
+  app.post('/api/quiz', (req, res) => res.json(Z.make(Number(req.body.did) || null, req.body)));
+  app.post('/api/quiz/answer', (req, res) => { const r = Z.answer(Number(req.body.cid), !!req.body.right, req.body.ms); if (r.streak) { P.celebrate(r.streak).catch((e) => console.error('Push failed:', e.message)); L.soon(0); } res.json(r); });
+  app.post('/api/mistakes', (req, res) => res.json(Q.studyMistakes()));
+  app.post('/api/mistakes/leave', (req, res) => { D.tx(() => Q.letGo()); res.json({ ok: true }); });
+  app.put('/api/decks/:id/exam', (req, res) => { if (!get('SELECT 1 x FROM decks WHERE id=? AND filtered IS NULL', +req.params.id)) throw bad('That deck no longer exists', 404); E.setExam(+req.params.id, req.body.date || null); res.json({ ok: true }); });
   app.get('/api/recap/:period', (req, res) => res.json(recap(req.params.period, Number(req.query.back) || 0)));
   app.post('/api/goal/lock', (req, res) => { Q.lockGoal(Number(req.body.days)); res.json(Q.streakInfo()); });
   app.get('/api/study/:did', (req, res) => res.json({ ...Q.next(+req.params.did, Number(req.query.card) || null, skips(String(req.query.skip || '').split(','))), undo: D.undoLabel() }));
@@ -156,11 +165,12 @@ export function createApp() {
   app.post('/api/tools/media/clean', (req, res) => { const u = unused().unused; for (const f of u) fs.rmSync(path.join(D.mediaDir(), f)); res.json({ count: u.length }); });
   app.put('/api/settings', (req, res) => {
     const cur = D.settings(); const o = { ...cur }; for (const k of Object.keys(D.DEFAULT_SETTINGS)) if (k !== 'goalLock' && req.body[k] !== undefined) o[k] = req.body[k];
+    if (req.body.easyDays !== undefined) E.checkEasy(o.easyDays);
     if (!Object.hasOwn(BUDDIES, String(o.buddy))) throw bad('Unknown study buddy'); for (const k of ['swipeLeft', 'swipeRight', 'swipeUp', 'swipeDown']) if (!['again', 'hard', 'good', 'easy', 'skip', 'question', 'none'].includes(o[k])) throw bad('Unknown swipe'); if (!['none', 'answer', 'skip'].includes(o.swipeFront)) throw bad('Unknown swipe');
     const until = Q.goalLocked(); if (until && (Number(o.goal) !== cur.goal || !!o.goalAny !== cur.goalAny)) throw bad(`You locked your daily goal until ${new Date(until).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: cur.tz || 'UTC' })}`);
     if (!validTz(o.tz)) throw bad('Unknown time zone'); for (const k of ['reminderTime', 'warnTime', 'quietFrom', 'quietTo']) if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(o[k])) throw bad('Enter times like 18:00');
-    const int = (k, a, b, l) => { o[k] = Math.round(Number(o[k])); if (!(o[k] >= a && o[k] <= b)) throw bad(`${l} must be between ${a} and ${b}`); }; int('goal', 1, 999, 'Daily goal'); int('rollover', 0, 12, 'Start of day'); int('learnAhead', 0, 720, 'Learn-ahead minutes'); int('focusMin', 1, 180, 'Focus minutes'); int('breakMin', 1, 60, 'Short break minutes'); int('longMin', 1, 120, 'Long break minutes'); int('longEvery', 1, 12, 'Sessions before a long break'); if (!['auto', 'light', 'dark'].includes(o.theme)) throw bad('Unknown theme'); if (!['playful', 'gentle'].includes(o.tone)) throw bad('Unknown reminder style'); for (const k of ['reminderOn', 'warnOn', 'emailReminder', 'emailWarn', 'swipe', 'haptics', 'welcomed', 'goalAny', 'buddyOn', 'toured', 'celebrateOn']) o[k] = !!o[k];
-    D.tx(() => { D.setRaw('app', o); Q.updateToday(); }); res.json(D.settings());
+    const int = (k, a, b, l) => { o[k] = Math.round(Number(o[k])); if (!(o[k] >= a && o[k] <= b)) throw bad(`${l} must be between ${a} and ${b}`); }; int('goal', 1, 999, 'Daily goal'); int('rollover', 0, 12, 'Start of day'); int('learnAhead', 0, 720, 'Learn-ahead minutes'); int('focusMin', 1, 180, 'Focus minutes'); int('breakMin', 1, 60, 'Short break minutes'); int('longMin', 1, 120, 'Long break minutes'); int('longEvery', 1, 12, 'Sessions before a long break'); if (!['auto', 'light', 'dark'].includes(o.theme)) throw bad('Unknown theme'); if (!['playful', 'gentle'].includes(o.tone)) throw bad('Unknown reminder style'); for (const k of ['reminderOn', 'warnOn', 'emailReminder', 'emailWarn', 'swipe', 'haptics', 'welcomed', 'goalAny', 'buddyOn', 'toured', 'questsOn', 'celebrateOn']) o[k] = !!o[k];
+    D.tx(() => { D.setRaw('app', o); Q.updateToday(); }); if (String(cur.easyDays) !== String(o.easyDays)) E.spread(); res.json(D.settings());
   });
   app.post('/api/password', (req, res) => { if (process.env.APP_PASSWORD) throw bad('The password is set by the server’s APP_PASSWORD setting, so change it there'); if (!checkPassword(req.body.current ?? '', D.getRaw('password'))) throw bad('Your current password isn’t right'); if (String(req.body.next || '').length < 8) throw bad('Use at least 8 characters'); D.setRaw('password', hashPassword(req.body.next)); run('DELETE FROM sessions'); signIn(req, res); res.json({ ok: true }); });
   app.post('/api/logout', (req, res) => { run('DELETE FROM sessions WHERE token=?', sha(cookie(req, 'stoke'))); res.clearCookie('stoke'); res.json({ ok: true }); });

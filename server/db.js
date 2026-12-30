@@ -51,7 +51,7 @@ export const DEFAULT_SETTINGS = {
   tz: null, rollover: 4, learnAhead: 20, goal: 1, theme: 'auto',
   reminderOn: true, reminderTime: '18:00', warnOn: true, warnTime: '21:00', celebrateOn: true,
   quietFrom: '22:30', quietTo: '07:00', tone: 'playful', emailReminder: true, emailWarn: true,
-  focusMin: 25, breakMin: 5, longMin: 15, longEvery: 4, autoBreak: true, autoFocus: false, focusSound: true, focusNotify: true, swipeLeft: 'again', swipeRight: 'good', swipeUp: 'none', swipeDown: 'none', swipeFront: 'none', goalAny: true, goalLock: 0, buddy: 'cinder', buddyOn: true, toured: false, swipe: true, haptics: true, welcomed: false,
+  focusMin: 25, breakMin: 5, longMin: 15, longEvery: 4, autoBreak: true, autoFocus: false, focusSound: true, focusNotify: true, swipeLeft: 'again', swipeRight: 'good', swipeUp: 'none', swipeDown: 'none', swipeFront: 'none', goalAny: true, goalLock: 0, easyDays: [0, 0, 0, 0, 0, 0, 0], questsOn: true, buddy: 'cinder', buddyOn: true, toured: false, swipe: true, haptics: true, welcomed: false,
 };
 
 function stmt(sql) {
@@ -79,7 +79,7 @@ export function open(directory) {
   db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;');
   db.exec(SCHEMA);
   // Columns added after the first release. `look` is {deck, card} colours; `color` is one card's own.
-  for (const [t, c] of [['decks', 'look'], ['cards', 'color']]) if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} TEXT`);
+  for (const [t, c] of [['decks', 'look'], ['cards', 'color'], ['decks', 'exam']]) if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} TEXT`);
   db.function('strip_html', { deterministic: true }, (s) => stripHtml(String(s ?? '')));
   db.function('nth_field', { deterministic: true }, (f, i) => String(f).split('\x1f')[Number(i)] ?? '');
   db.function('re_match', { deterministic: true }, (p, s) => { try { return new RegExp(p, 'i').test(s) ? 1 : 0; } catch { return 0; } });

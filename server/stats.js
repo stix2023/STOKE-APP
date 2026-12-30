@@ -35,7 +35,7 @@ export function cardInfo(cid) {
 /** Fit FSRS parameters to the review history of every deck using this preset. */
 export async function optimize(presetId) {
   let B; try { B = await import('@open-spaced-repetition/binding'); } catch { throw bad('The optimiser isn’t available on this server’s type of processor'); }
-  const w = `cid IN (SELECT c.id FROM cards c JOIN decks d ON d.id=(CASE WHEN c.odid THEN c.odid ELSE c.did END) WHERE d.preset=${Number(presetId)})`; const rows = all(`SELECT cid,rating,prev,day FROM revlog WHERE ${w} AND kind<>4 ORDER BY cid,id`); const items = []; const hist = new Map();
+  const w = `cid IN (SELECT c.id FROM cards c JOIN decks d ON d.id=(CASE WHEN c.odid THEN c.odid ELSE c.did END) WHERE d.preset=${Number(presetId)})`; const rows = all(`SELECT cid,rating,prev,day FROM revlog WHERE ${w} AND kind<4 ORDER BY cid,id`); const items = []; const hist = new Map();
   for (const r of rows) { if (r.prev === 0 || !hist.has(r.cid)) hist.set(r.cid, { ok: r.prev === 0, rows: [] }); hist.get(r.cid).rows.push(r); }
   for (const { ok, rows: h } of hist.values()) { if (!ok) continue; const rv = h.map((r, i) => new B.FSRSBindingReview(r.rating, i ? Math.max(0, r.day - h[i - 1].day) : 0)); for (let i = 1; i < h.length; i++) if (h[i].day > h[i - 1].day) items.push(new B.FSRSBindingItem(rv.slice(0, i + 1))); }
   if (items.length < 400) throw bad(`Personalising needs about 400 reviews on later days; you have ${items.length} so far. The defaults work well until then.`);
@@ -47,7 +47,7 @@ export function recomputeMemory(presetId) {
   const cfg = preset(presetId).config;
   undoable('Update memory estimates', () => {
     const cards = all('SELECT c.id FROM cards c JOIN decks d ON d.id=(CASE WHEN c.odid THEN c.odid ELSE c.did END) WHERE d.preset=? AND c.state>0', presetId).map((c) => c.id);
-    for (const ch of chunk(cards)) for (const id of ch) { const h = all('SELECT rating,day,prev FROM revlog WHERE cid=? AND kind<>4 ORDER BY id', id); const s = h.findLastIndex((r) => r.prev === 0); if (s < 0) continue; const m = replay(h.slice(s), cfg); if (m) run('UPDATE cards SET stability=?,difficulty=? WHERE id=?', m.stability, m.difficulty, id); }
+    for (const ch of chunk(cards)) for (const id of ch) { const h = all('SELECT rating,day,prev FROM revlog WHERE cid=? AND kind<4 ORDER BY id', id); const s = h.findLastIndex((r) => r.prev === 0); if (s < 0) continue; const m = replay(h.slice(s), cfg); if (m) run('UPDATE cards SET stability=?,difficulty=? WHERE id=?', m.stability, m.difficulty, id); }
   });
 }
 export { clock };

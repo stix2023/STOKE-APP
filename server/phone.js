@@ -11,6 +11,7 @@ import * as T from './timer.js';
 import * as L from './link.js';
 import { clock } from './time.js';
 import { timeline } from './widget.js';
+import * as A from './anki.js';
 import { keepCopy, copyState, useCopies } from './phonecopy.js';
 
 export const token = process.env.STOKE_APP || ''; delete process.env.STOKE_APP;
@@ -55,6 +56,12 @@ export function routes(app) {
   app.post('/api/phone/seen', (req, res) => { restored = false; res.json({ ok: true }); });
   app.post('/api/phone/widget', (req, res) => { say({ open: 'widget' }); res.json({ ok: true }); });
   app.post('/api/phone/share-app', (req, res) => { say({ shareText: String(req.body.text || '').slice(0, 600) }); res.json({ ok: true }); });
+  // Sending a deck, and opening one that a friend sent (the app copies it to incoming.apkg first).
+  app.post('/api/phone/share-deck', (req, res) => { const d = D.get('SELECT id,name FROM decks WHERE id=?', Number(req.body.id)); if (!d) return res.status(404).json({ error: 'That deck no longer exists' }); fs.writeFileSync(path.join(D.dir(), 'share.apkg'), A.exportApkg({ did: d.id, scheduling: false, share: true })); say({ shareFile: A.fileName(d.name) }); res.json({ ok: true }); });
+  const incoming = () => path.join(D.dir(), 'incoming.apkg'); const got = () => { if (!fs.existsSync(incoming())) throw Object.assign(new Error('That deck is no longer here. Open the file again.'), { status: 404 }); return fs.readFileSync(incoming()); };
+  app.get('/api/phone/incoming', (req, res) => res.json(A.peek(got())));
+  app.post('/api/phone/incoming', (req, res) => { const r = A.importApkg(got(), { scheduling: false, update: false }); fs.rmSync(incoming(), { force: true }); res.json(r); });
+  app.delete('/api/phone/incoming', (req, res) => { fs.rmSync(incoming(), { force: true }); res.json({ ok: true }); });
   app.post('/api/phone/look', (req, res) => { say({ dark: !!req.body.dark }); res.json({ ok: true }); });
   // The streak card: the page sends the picture, then Android's own share menu or file saver takes it from here.
   const card = () => path.join(D.dir(), 'share.png');

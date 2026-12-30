@@ -51,6 +51,7 @@ export function renderCloze(text, num, answer) {
   return walk(tree);
 }
 /** Just the hidden text(s) for a type-in cloze. */
+export const clozeAnswer = (text, num) => (clozeNumbers(text).includes(num) && !text.includes('image-occlusion:') ? clozeOnly(text, num) : '');
 function clozeOnly(text, num) {
   const out = [];
   const flat = (n) => n.children.map((c) => (typeof c === 'string' ? c : flat(c))).join('');

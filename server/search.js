@@ -70,6 +70,8 @@ function term(s, P) {
     case 'edited': P.push(cutoffMs(num(v))); return 'n.mod>=?';
     case 'introduced': P.push(t - Math.max(1, num(v)) + 1); return '(SELECT min(day) FROM revlog r WHERE r.cid=c.id)>=?';
     case 'rated': { const [d, e] = v.split(':'); P.push(t - Math.max(1, num(d)) + 1); if (e) P.push(num(e)); return `EXISTS(SELECT 1 FROM revlog r WHERE r.cid=c.id AND r.day>=?${e ? ' AND r.rating=?' : ''})`; }
+    // Missed in the last few days, and not yet put right in practice or a quiz.
+    case 'mistake': P.push(t - Math.max(1, num(v)) + 1); return 'EXISTS(SELECT 1 FROM revlog r WHERE r.cid=c.id AND r.rating=1 AND r.imported=0 AND r.day>=?) AND NOT EXISTS(SELECT 1 FROM revlog g WHERE g.cid=c.id AND g.kind>=4 AND g.rating>1 AND g.id>(SELECT max(id) FROM revlog b WHERE b.cid=c.id AND b.rating=1))';
     case 'resched': P.push(t - Math.max(1, num(v)) + 1); return 'EXISTS(SELECT 1 FROM revlog r WHERE r.cid=c.id AND r.day>=?)';
     case 'prop': {
       const p = /^(ivl|due|reps|lapses|s|d|pos)(<=|>=|!=|=|<|>)(-?[\d.]+)$/.exec(v); if (!p) throw bad('Use prop: like prop:ivl>=21, prop:lapses>3, prop:due=1, prop:s<10 or prop:d>7');

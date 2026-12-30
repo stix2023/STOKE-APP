@@ -9,7 +9,7 @@ export function span(period, back = 0, t = today()) {
   if (period === 'day') return [t - back, t - back]; if (period === 'week') { const mon = t - (iso(t).getUTCDay() + 6) % 7 - back * 7; return [mon, mon + 6]; }
   if (period === 'month') { const d = iso(t); return [first(d.getUTCFullYear(), d.getUTCMonth() - back), first(d.getUTCFullYear(), d.getUTCMonth() - back + 1) - 1]; } throw bad('Choose day, week or month');
 }
-const sums = (a, b) => { const r = get('SELECT count(*) n, count(DISTINCT cid) cards, count(DISTINCT day) days, sum(rating>1 AND kind<>4) ok, sum(kind<>4) graded, sum(time_ms) ms FROM revlog WHERE imported=0 AND day BETWEEN ? AND ?', a, b); return { reviews: r.n, cards: r.cards, days: r.days, remembered: r.graded ? Math.round(r.ok / r.graded * 100) : null, ms: r.ms || 0 }; };
+const sums = (a, b) => { const r = get('SELECT count(*) n, count(DISTINCT cid) cards, count(DISTINCT day) days, sum(rating>1 AND kind<4) ok, sum(kind<4) graded, sum(time_ms) ms FROM revlog WHERE imported=0 AND day BETWEEN ? AND ?', a, b); return { reviews: r.n, cards: r.cards, days: r.days, remembered: r.graded ? Math.round(r.ok / r.graded * 100) : null, ms: r.ms || 0 }; };
 export function recap(period, back = 0) {
   back = Math.max(0, Math.min(600, back | 0)); const [from, to] = span(period, back); const [pf, pt] = span(period, back + 1);
   // Most repeated first; between equals, the one forgotten more often.
