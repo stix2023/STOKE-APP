@@ -4,11 +4,12 @@ import { settings, tz } from './db.js';
 import { clock, dayStart, parseHM } from './time.js';
 import { computeStreak, isMilestone } from './streak.js';
 import { streakInfo } from './queue.js';
+import { remindAt } from './usage.js';
 import { BUDDIES, buddyOf } from '../public/js/buddies.js';
 
 const cards = (n) => `${n} card${n === 1 ? '' : 's'}`;
 export function timeline(days = 5) {
-  const s = settings(); const info = streakInfo(); const now = clock.now(); const out = []; const me = buddyOf(s);
+  const s = { ...settings(), reminderTime: remindAt() }; const info = streakInfo(); const now = clock.now(); const out = []; const me = buddyOf(s);
   for (let d = info.today; d < info.today + days; d++) {
     const k = d === info.today ? info : { ...info, ...computeStreak(info.days, d), todayCount: 0 }; const start = dayStart(d, tz(), s.rollover); const at = (hm) => start + ((parseHM(hm) - s.rollover * 60 + 1440) % 1440) * 60000; const n = k.current; const left = Math.max(1, s.goal - k.todayCount); const add = (when, mood, text) => out.push({ at: when, mood, n, text });
     if (k.doneToday) { add(start, isMilestone(n) ? 'party' : 'happy', isMilestone(n) ? `${n} days! What a milestone` : 'Done for today. See you tomorrow'); continue; }

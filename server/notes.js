@@ -203,9 +203,10 @@ export function renameDeck(id, raw) {
   });
 }
 export function emptyFiltered(id) { run('UPDATE cards SET did=odid,odid=0,fpos=0 WHERE did=? AND odid<>0', id); }
+/** Deck 1 is where a card goes if its own deck disappears. Nobody needs to see it while it's empty. */
+export const spareDeck = (d, decks) => d.id === 1 && /^Default( \d+)?$/.test(d.name) && !(d.counts?.total) && !decks.some((x) => x.name.toLowerCase().startsWith(`${d.name.toLowerCase()}::`));
 export function deleteDeck(id) {
   const ds = subtree(id);
-  if (ds.some((d) => d.id === 1) && get('SELECT count(*) c FROM decks').c <= ds.length) throw bad('You need at least one deck');
   undoable('Delete deck', () => {
     for (const d of ds) {
       if (d.filtered) emptyFiltered(d.id);

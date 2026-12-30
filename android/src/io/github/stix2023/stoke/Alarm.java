@@ -19,6 +19,7 @@ public class Alarm extends BroadcastReceiver {
     JSONArray l = Notes.planned(c); long now = System.currentTimeMillis(); JSONObject n = null;
     for (int i = 0; i < l.length(); i++) { JSONObject o = l.getJSONObject(i); long at = o.getLong("at"); if (at <= now + 30000 && at > now - 3 * 3600000L && !Notes.shown(c, o.getString("key"))) n = o; }
     if (n == null) return; String key = n.getString("key"); boolean live = Engine.running();
+    if (Main.visible && !n.getString("tag").equals("focus")) { Notes.hold(c, key); Log.i(Engine.TAG, "Reminder held, Stoke is open"); return; }
     if (n.getString("tag").equals("focus")) { if (live) return; } // the engine announces it
     else { // Another device may have finished today's cards, so ask first. If that takes too long, remind anyway.
       try { if (!live) { Engine.start(c); for (int i = 0; i < 120 && !Engine.running(); i++) Thread.sleep(100); }

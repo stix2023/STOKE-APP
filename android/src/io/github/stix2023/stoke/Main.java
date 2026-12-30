@@ -20,7 +20,7 @@ import org.json.JSONObject;
 
 /** One window showing Stoke's own pages. */
 public class Main extends Activity implements Engine.Listener {
-  static volatile boolean visible, shared; private static final int NOTIFY = 1, MIC = 2, PICK = 3, SAVE = 4;
+  static volatile boolean visible, shared; private static final int NOTIFY = 1, MIC = 2, PICK = 3, SAVE = 4, ASKED = 5;
   private FrameLayout root; private WebView web; private LinearLayout cover; private TextView note; private Button again; private ValueCallback<Uri[]> picking; private PermissionRequest mic; private String saving, loadedFor, go; private boolean dark;
 
   @Override public void onCreate(Bundle b) {
@@ -67,11 +67,18 @@ public class Main extends Activity implements Engine.Listener {
     if (m.has("share")) try { Uri u = Share.CARD; Intent i = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, u).putExtra(Intent.EXTRA_TEXT, m.optString("share")).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); i.setClipData(ClipData.newRawUri("", u)); startActivity(Intent.createChooser(i, null)); } catch (ActivityNotFoundException e) { toast("No app on this phone can share pictures"); }
     if (m.has("shareFile")) { Uri u = Share.deck(m.optString("shareFile")); Intent i = new Intent(Intent.ACTION_SEND).setType("application/octet-stream").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); i.setClipData(ClipData.newRawUri("", u)); startActivity(Intent.createChooser(i, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new ComponentName[] { new ComponentName(this, Main.class) })); /* not to ourselves */ }
     if (m.has("shareText")) { shared = false; PendingIntent done = PendingIntent.getBroadcast(this, 2, new Intent(this, Alarm.class).setAction("io.github.stix2023.stoke.SHARED"), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE); startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.optString("shareText")).putExtra(Intent.EXTRA_SUBJECT, "Try Stoke"), null, done.getIntentSender())); }
-    if ("widget".equals(m.optString("open"))) { AppWidgetManager w = AppWidgetManager.getInstance(this); if (!w.isRequestPinAppWidgetSupported() || !w.requestPinAppWidget(new ComponentName(this, Streak.class), null, null)) toast("Press and hold your home screen, tap Widgets, then choose Stoke"); }
+    if ("widget".equals(m.optString("open"))) { AppWidgetManager w = AppWidgetManager.getInstance(this); if (w.getAppWidgetIds(new ComponentName(this, Streak.class)).length > 0) Notes.allowed(this); else if (!w.isRequestPinAppWidgetSupported() || !w.requestPinAppWidget(new ComponentName(this, Streak.class), null, null)) toast("Press and hold your home screen, tap Widgets, then choose Stoke"); }
     if ("backup".equals(m.optString("open"))) try { startActivity(new Intent(Settings.ACTION_PRIVACY_SETTINGS)); } catch (ActivityNotFoundException e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
     if (m.has("dark")) { dark = m.optBoolean("dark"); look(); }
-    if ("notifications".equals(m.optString("ask"))) { if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !(Notes.prefs(this).getBoolean("asked", false) && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) { Notes.prefs(this).edit().putBoolean("asked", true).apply(); requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, NOTIFY); } else startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())); }
+    if ("notifications".equals(m.optString("ask"))) { if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !(Notes.prefs(this).getBoolean("asked", false) && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) { Notes.prefs(this).edit().putBoolean("asked", true).apply(); requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, NOTIFY); } else settings(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())); }
+    Uri self = Uri.fromParts("package", getPackageName(), null);
+    if ("alarm".equals(m.optString("ask"))) { if (Build.VERSION.SDK_INT >= 31) settings(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, self)); else answered(); }
+    if ("battery".equals(m.optString("ask"))) settings(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, self));
+    if ("mic".equals(m.optString("ask"))) { boolean before = Notes.prefs(this).getBoolean("askedmic", false); if (before && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) settings(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self)); else { Notes.prefs(this).edit().putBoolean("askedmic", true).apply(); requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, MIC); } }
   }
+  /** Opens one of the phone's own permission screens, and reports back when the person returns. */
+  private void settings(Intent i) { try { startActivityForResult(i, ASKED); } catch (ActivityNotFoundException | SecurityException e) { try { startActivityForResult(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)), ASKED); } catch (ActivityNotFoundException x) { answered(); } } }
+  private void answered() { Notes.allowed(this); Notes.schedule(this); Engine.send("{\"answered\":true}"); }
   private void look() {
     int c = dark ? 0xff10172a : 0xfff2f4f9; root.setBackgroundColor(c); Window w = getWindow(); if (Build.VERSION.SDK_INT < 35) { w.setStatusBarColor(c); w.setNavigationBarColor(c); }
     if (Build.VERSION.SDK_INT >= 30) { int f = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS; w.getInsetsController().setSystemBarsAppearance(dark ? 0 : f, f); } else w.getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
@@ -95,8 +102,9 @@ public class Main extends Activity implements Engine.Listener {
   @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("at", at()); b.putString("saving", saving); }
   @Override protected void onDestroy() { super.onDestroy(); if (web != null) { Engine.listen(null); root.removeView(web); web.destroy(); web = null; } }
   @Override public void onBackPressed() { String a = at(); if (web != null && web.canGoBack() && a != null && !a.equals("#/")) web.goBack(); else moveTaskToBack(true); }
-  @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) { boolean ok = r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED; if (code == NOTIFY) Notes.allowed(this); if (code == MIC && mic != null) { if (ok) mic.grant(mic.getResources()); else mic.deny(); mic = null; } }
+  @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) { boolean ok = r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED; if (code == NOTIFY || code == MIC) answered(); if (code == MIC && mic != null) { if (ok) mic.grant(mic.getResources()); else mic.deny(); mic = null; } }
   @Override protected void onActivityResult(int code, int result, Intent d) {
+    if (code == ASKED) answered();
     if (code == PICK && picking != null) { Uri[] u = null; if (result == RESULT_OK && d != null) { ClipData c = d.getClipData(); if (c != null) { u = new Uri[c.getItemCount()]; for (int i = 0; i < u.length; i++) u[i] = c.getItemAt(i).getUri(); } else if (d.getData() != null) u = new Uri[] { d.getData() }; } picking.onReceiveValue(u); picking = null; }
     if (code == SAVE && saving != null) { String from = saving; saving = null; if (result == RESULT_OK && d != null && d.getData() != null) save(from, d.getData()); }
   }

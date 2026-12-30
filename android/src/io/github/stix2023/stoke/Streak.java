@@ -15,7 +15,8 @@ public class Streak extends AppWidgetProvider {
   static void refresh(Context c) { try { AppWidgetManager m = AppWidgetManager.getInstance(c); int[] ids = m.getAppWidgetIds(new ComponentName(c, Streak.class)); if (ids.length > 0) draw(c, m, ids); } catch (Exception e) { Log.w(Engine.TAG, "Widget", e); } }
   @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) { draw(c, m, ids); }
   @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) { draw(c, m, new int[] { id }); }
-  @Override public void onDisabled(Context c) { c.getSystemService(AlarmManager.class).cancel(later(c)); }
+  @Override public void onEnabled(Context c) { Notes.allowed(c); }
+  @Override public void onDisabled(Context c) { Notes.allowed(c); c.getSystemService(AlarmManager.class).cancel(later(c)); }
   private static PendingIntent later(Context c) { return PendingIntent.getBroadcast(c, 3, new Intent(c, Alarm.class).setAction("io.github.stix2023.stoke.WIDGET"), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE); }
 
   private static void draw(Context c, AppWidgetManager m, int[] ids) {

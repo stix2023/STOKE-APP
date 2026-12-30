@@ -19,6 +19,8 @@ import { recap } from './recap.js';
 import * as Z from './quiz.js';
 import * as E from './planner.js';
 import { quests } from './quests.js';
+import * as U from './usage.js';
+import { facts } from './facts.js';
 import { BUDDIES } from '../public/js/buddies.js';
 import * as G from './gdrive.js';
 import { findCards } from './search.js';
@@ -69,7 +71,7 @@ export function createApp() {
     // Two devices may both add an “image.jpg”, so names carry a fingerprint once they sync.
     if (L.linked()) { const x = path.extname(n); n = `${path.basename(n, x)}-${sha(req.body).slice(0, 10)}${x}`; } res.json({ name: A.saveMedia(n, req.body) }); });
   app.post('/api/docs', express.raw({ type: () => true, limit: '100mb' }), async (req, res) => res.json(await F.addFile(String(req.query.name || 'file'), req.body)));
-  app.post('/api/import/apkg', big, (req, res) => res.json(A.importApkg(req.body, { scheduling: req.query.scheduling !== '0', update: req.query.update !== '0' })));
+  app.post('/api/import/apkg', big, (req, res) => res.json(A.importApkg(req.body, { scheduling: req.query.scheduling !== '0', update: req.query.update !== '0', name: String(req.query.name || '') })));
   app.post('/api/restore', big, async (req, res) => { await L.idle(); restore(req.body); res.json({ ok: true }); });
   app.use(json);
   const attach = (res, name, data) => { res.attachment(name); res.send(data); };
@@ -86,8 +88,10 @@ export function createApp() {
   /* ---- Home ---- */
   app.get('/api/home', (req, res) => {
     const t = Q.deckTree();
-    res.json({ decks: t.decks.map((d) => ({ id: d.id, name: d.name, preset: d.preset, filtered: d.filtered, description: d.description, look: d.look && JSON.parse(d.look), plan: d.plan || null, parent: d.parent?.id ?? null, total: d.counts.total, new: d.counts.new, learn: d.counts.learn, review: d.counts.review })), streak: Q.streakInfo(), settings: D.settings(), undo: D.undoLabel(), quests: quests(), mistakes: Q.mistakes().length });
+    res.json({ decks: t.decks.filter((d) => !N.spareDeck(d, t.decks)).map((d) => ({ id: d.id, name: d.name, preset: d.preset, filtered: d.filtered, description: d.description, look: d.look && JSON.parse(d.look), plan: d.plan || null, parent: d.parent?.id ?? null, total: d.counts.total, new: d.counts.new, learn: d.counts.learn, review: d.counts.review })), streak: Q.streakInfo(), settings: D.settings(), undo: D.undoLabel(), quests: quests(), mistakes: Q.mistakes().length, usual: U.usual() });
   });
+  app.get('/api/facts', (req, res) => res.json(facts()));
+  app.post('/api/here', (req, res) => { U.seen(req.body.on !== false); res.json({ ok: true }); });
   app.get('/api/streak', (req, res) => res.json(Q.streakInfo()));
   app.post('/api/undo', (req, res) => { const u = D.undo(); if (!u) throw bad('Nothing to undo'); res.json({ ...u, undo: D.undoLabel() }); });
 
@@ -169,7 +173,7 @@ export function createApp() {
     if (!Object.hasOwn(BUDDIES, String(o.buddy))) throw bad('Unknown study buddy'); for (const k of ['swipeLeft', 'swipeRight', 'swipeUp', 'swipeDown']) if (!['again', 'hard', 'good', 'easy', 'skip', 'question', 'none'].includes(o[k])) throw bad('Unknown swipe'); if (!['none', 'answer', 'skip'].includes(o.swipeFront)) throw bad('Unknown swipe');
     const until = Q.goalLocked(); if (until && (Number(o.goal) !== cur.goal || !!o.goalAny !== cur.goalAny)) throw bad(`You locked your daily goal until ${new Date(until).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: cur.tz || 'UTC' })}`);
     if (!validTz(o.tz)) throw bad('Unknown time zone'); for (const k of ['reminderTime', 'warnTime', 'quietFrom', 'quietTo']) if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(o[k])) throw bad('Enter times like 18:00');
-    const int = (k, a, b, l) => { o[k] = Math.round(Number(o[k])); if (!(o[k] >= a && o[k] <= b)) throw bad(`${l} must be between ${a} and ${b}`); }; int('goal', 1, 999, 'Daily goal'); int('rollover', 0, 12, 'Start of day'); int('learnAhead', 0, 720, 'Learn-ahead minutes'); int('focusMin', 1, 180, 'Focus minutes'); int('breakMin', 1, 60, 'Short break minutes'); int('longMin', 1, 120, 'Long break minutes'); int('longEvery', 1, 12, 'Sessions before a long break'); if (!['auto', 'light', 'dark'].includes(o.theme)) throw bad('Unknown theme'); if (!['playful', 'gentle'].includes(o.tone)) throw bad('Unknown reminder style'); for (const k of ['reminderOn', 'warnOn', 'emailReminder', 'emailWarn', 'swipe', 'haptics', 'welcomed', 'goalAny', 'buddyOn', 'toured', 'questsOn', 'celebrateOn']) o[k] = !!o[k];
+    const int = (k, a, b, l) => { o[k] = Math.round(Number(o[k])); if (!(o[k] >= a && o[k] <= b)) throw bad(`${l} must be between ${a} and ${b}`); }; int('goal', 1, 999, 'Daily goal'); int('rollover', 0, 12, 'Start of day'); int('learnAhead', 0, 720, 'Learn-ahead minutes'); int('focusMin', 1, 180, 'Focus minutes'); int('breakMin', 1, 60, 'Short break minutes'); int('longMin', 1, 120, 'Long break minutes'); int('longEvery', 1, 12, 'Sessions before a long break'); if (!['auto', 'light', 'dark'].includes(o.theme)) throw bad('Unknown theme'); if (!['playful', 'gentle'].includes(o.tone)) throw bad('Unknown reminder style'); for (const k of ['reminderOn', 'warnOn', 'emailReminder', 'emailWarn', 'swipe', 'haptics', 'welcomed', 'goalAny', 'buddyOn', 'toured', 'questsOn', 'smartTime', 'factsOn', 'factsAi', 'celebrateOn']) o[k] = !!o[k];
     D.tx(() => { D.setRaw('app', o); Q.updateToday(); }); if (String(cur.easyDays) !== String(o.easyDays)) E.spread(); res.json(D.settings());
   });
   app.post('/api/password', (req, res) => { if (process.env.APP_PASSWORD) throw bad('The password is set by the server’s APP_PASSWORD setting, so change it there'); if (!checkPassword(req.body.current ?? '', D.getRaw('password'))) throw bad('Your current password isn’t right'); if (String(req.body.next || '').length < 8) throw bad('Use at least 8 characters'); D.setRaw('password', hashPassword(req.body.next)); run('DELETE FROM sessions'); signIn(req, res); res.json({ ok: true }); });
@@ -224,7 +228,7 @@ export function createApp() {
 }
 
 /* ---- Backups ---- */
-const PRIVATE = ['password', 'vapid', 'origin', 'timer', 'link', 'oldlink', 'ai', 'phonenotify', 'gclient', 'phonebackup'];
+const PRIVATE = ['password', 'vapid', 'origin', 'timer', 'link', 'oldlink', 'ai', 'phonenotify', 'gclient', 'phonebackup', 'usage', 'facts'];
 /** Never hand out a backup that doesn't open: read it back, and store it uncompressed if it comes out wrong. */
 export const packer = { zip: zipSync };
 function checked(z) {

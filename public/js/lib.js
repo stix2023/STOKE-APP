@@ -69,3 +69,9 @@ export function weekStrip(s) {
 }
 export const deckOptions = (decks, sel, { filtered = false } = {}) => decks.filter((d) => filtered || !d.filtered).map((d) => h('option', { value: d.id, selected: d.id === sel }, '\u2003'.repeat(d.name.split('::').length - 1) + d.name.split('::').pop()));
 export const field = (label, input, hint) => h('label.field', {}, h('span', {}, label), input, hint && h('small', {}, hint));
+/** Picks a deck, or names a new one. With no decks yet, it just asks for a name. `value()` resolves to the deck's id. */
+export function deckPick(decks, sel, { name = '' } = {}) {
+  const l = decks.filter((d) => !d.filtered); const own = h('input', { placeholder: 'Name your deck', value: name || (l.length ? '' : 'My cards'), 'aria-label': 'New deck name' }); const s = h('select', { 'aria-label': 'Deck' }, deckOptions(l, sel), h('option', { value: 'new' }, '+ New deck…')); s.value = !l.length || (name && sel == null) ? 'new' : String(l.find((d) => d.id === sel)?.id ?? l[0].id);
+  const sync = () => { own.hidden = s.value !== 'new'; }; s.hidden = !l.length; s.addEventListener('change', () => { sync(); if (!own.hidden) own.focus(); else localStorage.setItem('deck', s.value); }); sync(); const el = h('div.deckpick', {}, s, own);
+  return { el, value: async () => { if (s.value !== 'new') return +s.value; const n = own.value.trim(); if (!n) { own.focus(); throw new Error('Give the deck a name'); } const have = l.find((d) => d.name.toLowerCase() === n.toLowerCase()); const id = have?.id ?? (await api('/decks', { body: { name: n } })).id; if (!have) { l.push({ id, name: n }); s.prepend(h('option', { value: id }, n)); } s.hidden = false; s.value = id; sync(); localStorage.setItem('deck', id); return id; } };
+}

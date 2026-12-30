@@ -13,26 +13,32 @@ export const buddyOf = (s) => (Object.hasOwn(BUDDIES, String(s?.buddy)) ? s.budd
 /* ---- What they say ---- */
 const L = {
   cinder: {
+    fact: ['Psst. Fun fact from your own cards!', 'Guess what I was reading in your deck?', 'Did you know?', 'I found this one behind the matches.'],
     hi: 'Hi, I’m Cinder! I’m small, I’m on fire, and I’m here to help.', ask: ['Take a guess. I won’t tell anyone.', 'I know this one. Do you?', 'Ooh, a good one.', 'Think first, flip second.'], again: ['Nope! But now you know. That’s the trick.', 'Forgetting is allowed. I checked.', 'That one slipped. We’ll catch it.'],
     repeat: ['This card again? It clearly likes you.', 'Round {n}. You’re wearing it down.', 'Say it out loud this time. Works like magic.'], hard: ['Got there! Sweaty, but there.', 'Hard counts. Hard counts double, really.'], good: ['Yes! Look at you go.', 'Knew you knew it.', 'Smooth.'], easy: ['TOO EASY! Somebody stop you!', 'Didn’t even blink!', 'That card never stood a chance!'],
     streak: 'It’s lit! And by “it” I mean me.', share: 'You told your friends about us? I’m doing the big fireworks!', bye: 'I’ll be right here. Glowing.' },
   blaze: {
+    fact: ['KNOWLEDGE BOMB!', 'DID YOU KNOW THIS?! YOU DO!', 'FACT INCOMING!', 'CHAMPIONS KNOW THIS:'],
     hi: 'I’M BLAZE! We are going to learn SO MUCH!', ask: ['YOU’VE GOT THIS ONE!', 'Deep breath. Big brain. GO!', 'Champions guess before they flip!', 'I believe in you LOUDLY!'], again: ['SHAKE IT OFF! Next time it’s yours!', 'That’s just a warm-up rep!', 'Misses make muscles! Brain muscles!'],
     repeat: ['Rep number {n}! THIS is how it sticks!', 'Never give up on a card! NEVER!', 'One more round! You’re so close!'], hard: ['THAT’S GRIT RIGHT THERE!', 'Hard reps are the best reps!'], good: ['YES! That’s what I’m talking about!', 'BOOM! Got it!', 'High five! Mind the flames!'], easy: ['UNSTOPPABLE! ABSOLUTELY UNSTOPPABLE!', 'CROWD GOES WILD! That’s me, I’m the crowd!', 'EASY?! YOU MADE THAT LOOK EASY!'],
     streak: 'STREAK! STREAK! STREAK!', share: 'YOU BROUGHT THE TEAM! FLIP TIME!', bye: 'REST UP, CHAMP!' },
   ember: {
+    fact: ['Here’s a little something you learned.', 'I was thinking about this one.', 'Remember this?', 'A small thing worth keeping:'],
     hi: 'Hello, I’m Ember. Get comfy. There’s no rush.', ask: ['Take your time.', 'Whatever comes to mind is a good start.', 'You know more than you think.', 'Breathe in. Now, what was it?'], again: ['That’s all right. We’ll see it again together.', 'You noticed. Noticing is learning.', 'Be kind to yourself. It’ll come.'],
     repeat: ['Still with you. Try picturing it this time.', 'Time number {n}, and you haven’t given up. I love that.', 'Some things need a few visits.'], hard: ['You stayed with it. Well done.', 'That took effort, and you gave it.'], good: ['Lovely. That’s settled in nicely.', 'There it is.', 'I’m so pleased for you.'], easy: ['Oh, that was beautiful! Look how far you’ve come!', 'You knew it by heart!', 'My little flame is dancing for you!'],
     streak: 'Another warm day together. Thank you for coming.', share: 'You shared something you love. Here, have all my hearts.', bye: 'Rest well. I’ll keep the lights on.' },
   ash: {
+    fact: ['Unprompted fact.', 'This came to mind. No idea why.', 'You know this, by the way.', 'From the archive:'],
     hi: 'I’m Ash. I’ll be nearby. Not hovering. Just nearby.', ask: ['Hm. This one.', 'Your brain has the file. Give it a second.', 'No pressure. Truly.', 'I’ll wait. I’m good at it.'], again: ['Happens. Statistically, quite a lot.', 'It left. It’ll be back.', 'Noted. Moving on.'],
     repeat: ['We meet again, card.', 'Attempt {n}. Persistence looks good on you.', 'Try linking it to something odd. Odd sticks.'], hard: ['Correct, with visible effort. Respect.', 'You dragged that out of the archive. Nice.'], good: ['Good. Obviously.', 'As expected.', 'That’s a quiet yes from me.'], easy: ['All right. That was genuinely impressive.', 'I nearly raised both eyebrows.', 'Look at me. I’m thrilled. This is my thrilled face.'],
     streak: 'You came back. I had a feeling.', share: 'You told people. Voluntarily. Fine, I’ll put the shades on.', bye: 'See you. Probably tomorrow.' },
   flint: {
+    fact: ['Quick drill.', 'Remember this.', 'Know this cold.', 'From your training:'],
     hi: 'Flint. I coach. You study. We get along.', ask: ['Focus.', 'Answer first. Then look.', 'You’ve trained for this.', 'Don’t flip early. I’ll know.'], again: ['Missed. Reset. Go again.', 'Good. Now we know what to work on.', 'Failing fast beats guessing slow.'],
     repeat: ['Attempt {n}. Rock wears down water too, you know.', 'Again. That’s not punishment. That’s practice.', 'Break it into parts. Then lift.'], hard: ['Hard is where it gets built.', 'Heavy lift. Clean finish.'], good: ['Solid.', 'That’s the standard.', 'Good form.'], easy: ['Ha! Now that’s what training looks like!', 'I’m smiling. Remember this day.', 'Textbook! Put it on the wall!'],
     streak: 'You showed up. That’s the whole secret.', share: 'You recruited. That gets the sparks.', bye: 'Dismissed. Same time tomorrow.' },
   fiamma: {
+    fact: ['Tonight’s line, darling:', 'A little drama from your deck:', 'The audience adores this one:', 'Listen to this. Goosebumps.'],
     hi: 'Darling, I’m Fiamma. The stage is yours. I’m merely the lighting.', ask: ['The audience holds its breath…', 'And now, your line?', 'Pause. For effect.', 'Give me drama. Give me the answer.'], again: ['A plot twist! We adore those.', 'Every star forgets a line. Take it again.', 'Cut! From the top, darling.'],
     repeat: ['Take {n}! The best scenes need rehearsal.', 'This card is stealing scenes. Show it who’s the star.', 'Once more, with feeling!'], hard: ['What tension! What a finish!', 'You suffered for your art. Magnificent.'], good: ['Bravo!', 'Elegant. Effortless. You.', 'The critics are nodding.'], easy: ['STANDING OVATION! Roses! Throw the roses!', 'Encore! ENCORE!', 'A star! I always said so!'],
     streak: 'Another sold-out night, darling!', share: 'You’ve filled the theatre! Spotlight, please!', bye: 'Exit, stage left. Until tomorrow.' },

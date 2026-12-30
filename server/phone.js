@@ -12,6 +12,7 @@ import * as L from './link.js';
 import { clock } from './time.js';
 import { timeline } from './widget.js';
 import * as A from './anki.js';
+import * as U from './usage.js';
 import { keepCopy, copyState, useCopies } from './phonecopy.js';
 
 export const token = process.env.STOKE_APP || ''; delete process.env.STOKE_APP;
@@ -21,7 +22,7 @@ export function signedIn(value) { const a = Buffer.from(String(value || '')); co
 
 export const wanted = () => D.getRaw('phonenotify') !== false;
 export const notifying = () => phone.on && phone.allowed && wanted();
-export const state = () => ({ on: notifying(), allowed: phone.allowed, backup: copyState(), restored });
+export const state = () => ({ on: notifying(), allowed: phone.allowed, backup: copyState(), restored, perms: phone.perms || {}, widgets: phone.widgets || 0, answered: phone.answered || 0 });
 let restored = false; export const cameBack = () => { restored = true; };
 export function choose(on) { D.setRaw('phonenotify', !!on); if (on && !phone.allowed) say({ ask: 'notifications' }); alarms(); return state(); }
 
@@ -41,7 +42,7 @@ export function alarms() {
 /** Asked by the app when an alarm goes off: is this one still worth showing? Checks other devices first. */
 export async function due(key) {
   if (!/^\d+:/.test(key)) return { show: planned().find((x) => x.key === key) || null };
-  const kind = key.split(':')[1]; await P.before.remind(); alarms();
+  if (U.inApp()) return { show: null }; const kind = key.split(':')[1]; await P.before.remind(); alarms();
   return { show: planned().find((x) => x.key.endsWith(`:${kind}`) && x.at <= clock.now() + 120000 && x.at > clock.now() - 2 * 3600000) || null };
 }
 let queued = null;
@@ -54,13 +55,14 @@ export function routes(app) {
   app.post('/api/phone/backup', (req, res) => { useCopies(!!req.body.on); res.json(state()); });
   app.post('/api/phone/backup/settings', (req, res) => { say({ open: 'backup' }); res.json({ ok: true }); });
   app.post('/api/phone/seen', (req, res) => { restored = false; res.json({ ok: true }); });
+  app.post('/api/phone/ask', (req, res) => { const w = String(req.body.what); if (!['notifications', 'alarm', 'battery', 'mic'].includes(w)) return res.status(400).json({ error: 'Unknown permission' }); if (w === 'notifications') D.setRaw('phonenotify', true); say({ ask: w }); res.json(state()); });
   app.post('/api/phone/widget', (req, res) => { say({ open: 'widget' }); res.json({ ok: true }); });
   app.post('/api/phone/share-app', (req, res) => { say({ shareText: String(req.body.text || '').slice(0, 600) }); res.json({ ok: true }); });
   // Sending a deck, and opening one that a friend sent (the app copies it to incoming.apkg first).
   app.post('/api/phone/share-deck', (req, res) => { const d = D.get('SELECT id,name FROM decks WHERE id=?', Number(req.body.id)); if (!d) return res.status(404).json({ error: 'That deck no longer exists' }); fs.writeFileSync(path.join(D.dir(), 'share.apkg'), A.exportApkg({ did: d.id, scheduling: false, share: true })); say({ shareFile: A.fileName(d.name) }); res.json({ ok: true }); });
   const incoming = () => path.join(D.dir(), 'incoming.apkg'); const got = () => { if (!fs.existsSync(incoming())) throw Object.assign(new Error('That deck is no longer here. Open the file again.'), { status: 404 }); return fs.readFileSync(incoming()); };
   app.get('/api/phone/incoming', (req, res) => res.json(A.peek(got())));
-  app.post('/api/phone/incoming', (req, res) => { const r = A.importApkg(got(), { scheduling: false, update: false }); fs.rmSync(incoming(), { force: true }); res.json(r); });
+  app.post('/api/phone/incoming', (req, res) => { const r = A.importApkg(got(), { scheduling: false, update: false, name: String(req.body?.name || '') }); fs.rmSync(incoming(), { force: true }); res.json(r); });
   app.delete('/api/phone/incoming', (req, res) => { fs.rmSync(incoming(), { force: true }); res.json({ ok: true }); });
   app.post('/api/phone/look', (req, res) => { say({ dark: !!req.body.dark }); res.json({ ok: true }); });
   // The streak card: the page sends the picture, then Android's own share menu or file saver takes it from here.
@@ -72,7 +74,8 @@ export function routes(app) {
 }
 export function heard(line) {
   let m; try { m = JSON.parse(line); } catch { return; } if (typeof m.allowed === 'boolean') { phone.allowed = m.allowed; soon(); }
-  if (m.hidden) { try { keepCopy(); } catch (e) { console.error('Phone backup copy failed:', e.message); } alarms(); if (L.linked() && D.isDirty()) L.sync().catch(() => {}).finally(soon); }
+  if (m.perms && typeof m.perms === 'object') phone.perms = { alarm: !!m.perms.alarm, battery: !!m.perms.battery, mic: !!m.perms.mic }; if (Number.isInteger(m.widgets)) phone.widgets = m.widgets; if (m.answered) phone.answered = (phone.answered || 0) + 1;
+  if (m.hidden) { U.seen(false); try { keepCopy(); } catch (e) { console.error('Phone backup copy failed:', e.message); } alarms(); if (L.linked() && D.isDirty()) L.sync().catch(() => {}).finally(soon); }
 }
 /** `stop` runs when the app goes away: Android may end it without warning, which closes our stdin. */
 export function start(stop) {

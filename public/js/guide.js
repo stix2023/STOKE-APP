@@ -2,7 +2,6 @@
 import { h, api, act, S } from './lib.js';
 import { mascot, buddyId, buddyName, say, burst } from './mascot.js';
 
-export const NOTEBOOK_STEPS = ['Open your flashcards in NotebookLM, now called Gemini Notebook. A computer is easiest.', 'Choose Download. It saves them as a CSV file.', 'In Stoke, open Import and pick that file.'];
 const nav = (k) => () => document.querySelector(`nav a[data-k="${k}"]`);
 export function tour() {
   if (document.querySelector('.tour') || !document.querySelector('nav')) return; document.querySelector('.meet')?.remove(); const id = buddyId(); const goal = S.settings.goal; let at = 0; const before = document.activeElement;
@@ -13,10 +12,10 @@ export function tour() {
     { mood: 'idle', target: nav('add'), text: ['This is where you make cards. A question goes on the front, the answer on the back.'] },
     { mood: 'happy', target: nav(''), text: ['Your decks live here. Open one to study it.'] },
     { mood: 'think', extra: demo, text: ['Think of the answer, flip the card, then say how well you knew it. Tricky cards come back sooner.', S.settings.swipe !== false && navigator.maxTouchPoints > 0 && 'You can also swipe the card. Settings lets you choose what each swipe does.'] },
-    { mood: 'hope', extra: () => h('ol.steps.small-steps', {}, NOTEBOOK_STEPS.map((x) => h('li', {}, h('p', {}, x)))), text: ['Already have flashcards in NotebookLM? You can bring them here.'] },
+    { mood: 'hope', text: ['Already have flashcards somewhere else? One Import button takes files from Anki, NotebookLM, a spreadsheet or a friend.'] },
     { mood: 'proud', target: () => document.querySelector('.streakchip'), text: [`Study ${goal} card${goal === 1 ? '' : 's'} a day and your streak stays lit. If you miss a day, a freeze can save it.`] },
     { mood: 'cheer', target: nav('stats'), text: ['See what’s sticking here, with a daily, weekly and monthly review.'] },
-    { mood: 'party', text: ['That’s everything! You can change me or switch me off in Settings.'], last: true, extra: () => h('div.ways', {}, [['Write my first card', '#/add'], ['Bring cards from NotebookLM', '#/import?from=notebooklm'], ['Make cards from my notes', '#/assistant?tab=cards'], ['Bring my Anki decks', '#/import']].map(([t, to]) => h('button.way', { type: 'button', onclick: go(to) }, h('span', {}, h('b', {}, t))))) },
+    { mood: 'party', text: ['That’s everything! You can change me or switch me off in Settings.'], last: true, extra: () => h('div.ways', {}, [['Write my first card', '#/add'], ['Import cards I already have', '#/import'], ['Make cards from my notes', '#/assistant?tab=cards']].map(([t, to]) => h('button.way', { type: 'button', onclick: go(to) }, h('span', {}, h('b', {}, t))))) },
   ];
   const hole = h('div.hole'); const card = h('div.tour-card'); const el = h('div.tour', { role: 'dialog', 'aria-modal': 'true', 'aria-label': `A tour with ${buddyName()}` }, hole, card);
   const end = async () => { el.remove(); removeEventListener('resize', draw); removeEventListener('keydown', key, true); before?.focus?.(); if (!S.settings.toured) S.settings = await api('/settings', { method: 'PUT', body: { toured: true } }); };

@@ -20,7 +20,9 @@ Open http://localhost:3000. The first start prints a password; you can change it
 - Each swipe direction can answer, move on or flip the card (Settings, Choose what swipes do).
 - The streak goal can be locked for 1 week to 90 days. Every 7 days earns a freeze, and so do 30, 50, 100, 200 and 365.
 - Stats has a daily, weekly and monthly review with the most repeated card.
-- Import reads the CSV that NotebookLM downloads.
+- One Import button takes Anki packages, NotebookLM and spreadsheet CSVs, text files and Stoke backups. One Export button makes an Anki deck, a text file or a full backup.
+- Reminders move to the time you usually study, and wait while Stoke is open.
+- Your study buddy brings up facts from your own cards on the home page.
 - Quick quiz makes multiple choice, true or false and fill-in-the-blank questions from the cards. Answers count for the day but never change the schedule.
 - A deck can have an exam date. New cards are paced to finish two days before it, and every card comes back once in the last week.
 - Easy days (Settings) make chosen weekdays lighter or empty.

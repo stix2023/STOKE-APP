@@ -3,6 +3,7 @@ import * as webpush from 'web-push';
 import { all, get, run, getRaw, setRaw, settings, tz, today } from './db.js';
 import { clock, localHM, parseHM, dayStart } from './time.js';
 import { compose, LAPSE_DAYS } from './messages.js';
+import { remindAt, justHere, inApp } from './usage.js';
 import { BUDDIES, buddyOf } from '../public/js/buddies.js';
 import { computeStreak, isMilestone } from './streak.js';
 
@@ -35,7 +36,7 @@ export function dueReminder({ minute, rollover, settings: s, streak, sent, waiti
 }
 /** The reminders of the next month, assuming no more studying. Email uses this, so it works while this server is off. */
 export function upcoming(days = 32, on = null) {
-  const s = settings(); if (!s.tz) return []; const info = streakInfo(); const c = totals(deckTree()); const out = []; const now = clock.now(); const st = { ...s, reminderOn: s.emailReminder, warnOn: s.emailWarn, ...on };
+  const s = { ...settings(), reminderTime: remindAt() }; if (!s.tz) return []; const info = streakInfo(); const c = totals(deckTree()); const out = []; const now = clock.now(); const st = { ...s, reminderOn: s.emailReminder, warnOn: s.emailWarn, ...on };
   for (let d = info.today; d < info.today + days; d++) {
     const k = d === info.today ? info : { ...info, ...computeStreak(info.days, d), today: d, todayCount: 0 };
     for (const [on, time] of [[st.reminderOn, s.reminderTime], [st.warnOn, s.warnTime]]) {
@@ -62,9 +63,10 @@ export async function push(payload, { ttl = 3 * 3600 } = {}) {
 const mark = (day, kind) => run('INSERT OR IGNORE INTO notif_log VALUES(?,?)', day, kind);
 let busy = false;
 export async function tick() {
+  if (justHere()) return null; // never while they're here, or the moment they leave
   if (busy || !settings().tz || !get('SELECT 1 x FROM push_subs')) return null; busy = true;
   try {
-    const check = () => { const s = settings(); const sent = new Set(all('SELECT kind FROM notif_log WHERE day=?', today()).map((r) => r.kind)); const c = totals(deckTree()); return dueReminder({ minute: localHM(clock.now(), tz()), rollover: s.rollover, settings: s, streak: streakInfo(), sent, waiting: c.new + c.learn + c.review }); };
+    const check = () => { const s = { ...settings(), reminderTime: remindAt() }; const sent = new Set(all('SELECT kind FROM notif_log WHERE day=?', today()).map((r) => r.kind)); const c = totals(deckTree()); return dueReminder({ minute: localHM(clock.now(), tz()), rollover: s.rollover, settings: s, streak: streakInfo(), sent, waiting: c.new + c.learn + c.review }); };
     let n = check(); if (n) { await before.remind(); n = check(); } const t = today();
     if (!n) return null; const r = await push({ title: n.title, body: n.body, tag: 'streak', url: '/' }); if (r.sent) mark(t, n.kind); return { ...n, ...r };
   } finally { busy = false; }
@@ -72,7 +74,8 @@ export async function tick() {
 /** Sent once a day, the moment the day's goal is met. */
 export async function celebrate(s) {
   const t = today(); const st = settings(); if (!st.celebrateOn || get("SELECT 1 x FROM notif_log WHERE day=? AND kind='done'", t) || inQuiet(localHM(clock.now(), tz()), parseHM(st.quietFrom), parseHM(st.quietTo))) return;
-  mark(t, 'done'); const earned = s.earned > 1 ? ` You earned ${s.earned} streak freezes.` : s.earned ? ' You earned a streak freeze.' : '';
+  mark(t, 'done'); if (local.show && inApp()) return; // the page itself is celebrating
+  const earned = s.earned > 1 ? ` You earned ${s.earned} streak freezes.` : s.earned ? ' You earned a streak freeze.' : '';
   const m = compose(s.milestone ? 'milestone' : s.current === 1 ? 'first' : 'done', { me: BUDDIES[buddyOf(st)].name, style: st.tone, day: t, n: s.current }); await push({ title: m.title, body: m.body + earned, tag: 'streak', url: '/#/streak' }, { ttl: 600 });
 }
 export function startScheduler() { const h = setInterval(() => tick().catch((e) => console.error('Reminder check failed:', e.message)), 30000); h.unref(); return h; }

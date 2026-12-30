@@ -35,7 +35,15 @@ On Android, your phone's own backup may also keep a copy of your cards with your
 
 The AI assistant is optional and uses a key you add yourself. When you use it, the text, photos or matching parts of your files needed for your request are sent to the service you chose: Google Gemini, Groq or OpenRouter. Their own privacy terms apply, and some free plans may use what you send to improve their products. Don't send anything confidential.
 
+When you ask the assistant a question, flashcards of yours that match it are sent along so the answer fits what you're learning. A few times a day, if you've added a key, up to 12 of your flashcards are also sent so that your study buddy can put them in its own words. You can switch that off in Settings. Without a key, your buddy shows your cards as they are and nothing is sent.
+
+## Phone permissions
+
+Stoke asks for notifications, exact alarms and running in the background so that reminders arrive on time, and for the microphone so that you can record sound on a card. It listens only while you're recording. All of them are optional.
+
 ## Reminders
+
+Stoke notes the half-hours when it's open and when you review, so it can remind you at the time you usually study. That stays on the device and is never synced or sent anywhere. You can switch it off in Settings.
 
 On Android, reminders are made on your phone. In a web browser, they're delivered through your browser's own notification service.
 
