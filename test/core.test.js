@@ -14,8 +14,8 @@ test('streak counts, survives an unfinished today, and breaks after a miss', () 
   assert.equal(computeStreak([], 10).current, 0); assert.equal(computeStreak([8, 9], 10).current, 2); assert.equal(computeStreak([8, 9, 10], 10).current, 3);
   const b = computeStreak([7, 8], 10); assert.equal(b.current, 0); assert.equal(b.best, 2); assert.equal(b.lastBroken, 2);
 });
-test('freezes: earned every 7 days, max 2, spent automatically', () => {
-  assert.equal(computeStreak(range(1, 7), 7).freezes, 1); assert.equal(computeStreak(range(1, 30), 30).freezes, 2);
+test('freezes: earned every 7 days, up to 2 at first, spent automatically', () => {
+  assert.equal(computeStreak(range(1, 7), 7).freezes, 1); assert.equal(computeStreak(range(1, 29), 29).freezes, 2);
   const s = computeStreak([...range(1, 7), 9], 9); assert.equal(s.current, 8); assert.deepEqual(s.frozen, [8]); assert.equal(s.freezes, 0);
   assert.equal(computeStreak(range(1, 7), 10).current, 0); assert.equal(computeStreak(range(1, 14), 17).current, 14);
 });

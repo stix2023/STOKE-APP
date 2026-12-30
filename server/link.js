@@ -12,9 +12,10 @@ import * as P from './notify.js';
 import { files as docFiles } from './docs.js';
 import { merge } from './merge.js';
 import * as G from './gdrive.js';
+import { BUDDIES, buddyOf } from '../public/js/buddies.js';
 import { clock, dayToISO } from './time.js';
 
-const { bad } = N; const SCHEMA = 2; // 2: study files
+const { bad } = N; const SCHEMA = 3; // 2: study files, 3: colours and milestone freezes
 export const net = { fetch: (...a) => fetch(...a) };
 const load = () => D.getRaw('link'); const save = (o) => { const l = { ...load(), ...o }; D.setRaw('link', l); return l; };
 export const linked = () => !!load();
@@ -97,7 +98,7 @@ export const backups = async () => (await call('backups')).backups;
 export const fetchBackup = async (id) => Buffer.from((await call('backupGet', { id })).data, 'base64');
 /** After restoring a backup, that copy becomes the one every device takes. */
 export function restored() { if (load()) { save({ epoch: crypto.randomUUID(), force: true, media: null }); D.setDirty(true); } }
-export const testEmail = async () => { const s = D.settings(); const { compose } = await import('./messages.js'); const m = compose('reminder', { style: s.tone, day: D.today(), n: 6, goal: s.goal, waiting: 12 }); return call('testEmail', { title: `Test: ${m.title}`, body: m.body, link: D.getRaw('origin') || null }); };
+export const testEmail = async () => { const s = D.settings(); const { compose } = await import('./messages.js'); const m = compose('reminder', { me: BUDDIES[buddyOf(s)].name, style: s.tone, day: D.today(), n: 6, goal: s.goal, waiting: 12 }); return call('testEmail', { title: `Test: ${m.title}`, body: m.body, link: D.getRaw('origin') || null }); };
 
 /** Sync a little after changes settle, look for other devices' changes every 10 minutes, and ease off after errors. */
 export function due(now = clock.now()) { const l = load(); if (!l || running) return false; const since = now - asked; if (l.error) return since > 10 * 60000; return since > (D.isDirty() ? 90000 : 10 * 60000); }

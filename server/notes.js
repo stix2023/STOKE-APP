@@ -222,6 +222,8 @@ export function deleteDeck(id) {
 }
 
 /* ---- Bulk card operations ---- */
+/** A colour as #rrggbb, or null to go back to normal. */
+export const color = (c) => { if (c == null || c === '') return null; if (!/^#[0-9a-f]{6}$/i.test(c)) throw bad('That isn’t a colour'); return c.toLowerCase(); };
 export function cardOp(ids, op, arg) {
   if (!ids.length) return;
   const each = (sql, ...p) => { for (const c of chunk(ids)) run(`${sql} WHERE id IN (${inList(c)})`, ...p); };
@@ -232,6 +234,7 @@ export function cardOp(ids, op, arg) {
     bury: ['Bury', () => each('UPDATE cards SET buried=?', today())],
     unbury: ['Unbury', () => each('UPDATE cards SET buried=-1')],
     flag: ['Flag', () => { if (!(arg >= 0 && arg <= 7)) throw bad('Bad flag'); each('UPDATE cards SET flag=?', arg); }],
+    color: ['Card colour', () => each('UPDATE cards SET color=?', color(arg))],
     move: ['Change deck', () => {
       const did = ensureDeck(arg); if (get('SELECT filtered f FROM decks WHERE id=?', did).f) throw bad('Cards can’t be moved into a custom study deck by hand');
       each('UPDATE cards SET did=?,odid=0,fpos=0', did);

@@ -3,12 +3,15 @@ import { all, get, run, today, dayOf, settings, tz, undoable, DEFAULT_PRESET, ne
 import { clock, dayStart, DAY } from './time.js';
 import { outcomes, NEW, LEARN, REVIEW, RELEARN } from './sched.js';
 import { renderCard } from './render.js';
-import { notetype, fieldMap, bad, packTags, subtree, emptyFiltered, ensureDeck, nextPos } from './notes.js';
+import { notetype, fieldMap, bad, inList, packTags, subtree, emptyFiltered, ensureDeck, nextPos } from './notes.js';
 import { findCards } from './search.js';
 import { computeStreak, isMilestone } from './streak.js';
 
 export const preset = (id) => { const r = get('SELECT * FROM presets WHERE id=?', id) || get('SELECT * FROM presets WHERE id=1'); return { id: r.id, name: r.name, config: { ...DEFAULT_PRESET, ...JSON.parse(r.config) } }; };
+let skipped = ''; // cards put aside for later in this sitting
 const live = (t) => `c.suspended=0 AND c.buried<${t}`;
+/** A deck's colours, or those of the nearest deck above it. */
+export function lookOf(name) { const parts = String(name || '').split('::'); const out = {}; for (; parts.length; parts.pop()) { const l = get('SELECT look FROM decks WHERE name=?', parts.join('::'))?.look; if (l) for (const [k, v] of Object.entries(JSON.parse(l))) out[k] ??= v; } return out; }
 const tomorrow = () => dayStart(today() + 1, tz(), settings().rollover);
 
 /** All decks with today's counts, limits applied the way Anki does (a parent caps its children). */
@@ -50,15 +53,15 @@ export function pick(did, tree = deckTree()) {
   const root = tree.byId.get(did); if (!root) throw bad('That deck no longer exists', 404);
   const t = today(); const now = clock.now(); const sub = []; const newIds = []; const revIds = [];
   (function walk(d, nOk, rOk) { nOk &&= d.leftNew > 0; rOk &&= d.leftRev > 0; sub.push(d.id); if (nOk) newIds.push(d.id); if (rOk) revIds.push(d.id); d.kids.forEach((k) => walk(k, nOk, rOk)); })(root, true, true);
-  const learn = (until) => get(`SELECT c.id FROM cards c WHERE c.did IN (${sub}) AND c.state IN (1,3) AND c.due<=? AND ${live(t)} ORDER BY c.due LIMIT 1`, until)?.id;
+  const learn = (until) => get(`SELECT c.id FROM cards c WHERE c.did IN (${sub})${skipped} AND c.state IN (1,3) AND c.due<=? AND ${live(t)} ORDER BY c.due LIMIT 1`, until)?.id;
   const l = learn(now); if (l) return l;
-  if (root.filtered) { const f = get(`SELECT c.id FROM cards c WHERE c.did=? AND c.state IN (0,2) AND ${live(t)} ORDER BY c.fpos LIMIT 1`, did); return f?.id ?? learn(now + settings().learnAhead * 60000) ?? null; }
+  if (root.filtered) { const f = get(`SELECT c.id FROM cards c WHERE c.did=?${skipped} AND c.state IN (0,2) AND ${live(t)} ORDER BY c.fpos LIMIT 1`, did); return f?.id ?? learn(now + settings().learnAhead * 60000) ?? null; }
   const { new: n, review: r } = root.counts; const cfg = root.cfg;
-  const getNew = () => n > 0 && newIds.length && get(`SELECT c.id FROM cards c WHERE c.did IN (${newIds}) AND c.state=0 AND ${live(t)} ORDER BY ${cfg.newOrder === 'random' ? `mix_hash(c.nid,${t}),c.ord` : cfg.newOrder === 'newest' ? 'c.nid DESC,c.ord' : 'c.due,c.nid,c.ord'} LIMIT 1`)?.id;
+  const getNew = () => n > 0 && newIds.length && get(`SELECT c.id FROM cards c WHERE c.did IN (${newIds})${skipped} AND c.state=0 AND ${live(t)} ORDER BY ${cfg.newOrder === 'random' ? `mix_hash(c.nid,${t}),c.ord` : cfg.newOrder === 'newest' ? 'c.nid DESC,c.ord' : 'c.due,c.nid,c.ord'} LIMIT 1`)?.id;
   const getRev = () => {
     if (!(r > 0 && revIds.length)) return null;
     const ord = cfg.reviewOrder in REV_ORDER ? cfg.reviewOrder : 'due';
-    return get(`SELECT c.id FROM cards c WHERE c.did IN (${revIds}) AND c.state=2 AND (c.due<=${t} OR c.odid<>0) AND ${live(t)} ORDER BY ${REV_ORDER[ord]} LIMIT 1`, ...(ord === 'overdue' ? [t, t] : [t]))?.id;
+    return get(`SELECT c.id FROM cards c WHERE c.did IN (${revIds})${skipped} AND c.state=2 AND (c.due<=${t} OR c.odid<>0) AND ${live(t)} ORDER BY ${REV_ORDER[ord]} LIMIT 1`, ...(ord === 'overdue' ? [t, t] : [t]))?.id;
   };
   let newFirst = cfg.newMix === 'first';
   if (cfg.newMix === 'mix' && n > 0 && r > 0) {
@@ -77,14 +80,14 @@ export function cardView(cid) {
   const n = get('SELECT * FROM notes WHERE id=?', c.nid); const nt = notetype(n.ntid); const deck = get('SELECT name FROM decks WHERE id=?', c.odid || c.did)?.name ?? '';
   const tpl = nt.templates[nt.cloze ? 0 : c.ord] ?? nt.templates[0]; const cfg = homeCfg(c); const o = outcomes(c, cfg, elapsedOf(c)); const pv = previewOnly(c);
   const r = renderCard({ nt, tpl, ord: c.ord, fields: fieldMap(nt, n.flds), special: { Tags: n.tags.trim(), Deck: deck, Subdeck: deck.split('::').pop(), Card: tpl.name, Type: nt.name, CardFlag: c.flag ? `flag${c.flag}` : '' } });
-  return { id: c.id, nid: c.nid, state: c.state, flag: c.flag, marked: / marked /i.test(n.tags), label: (n.sfld || n.first || '').slice(0, 140), deck, css: nt.css, ord: c.ord, ...r,
+  return { id: c.id, nid: c.nid, state: c.state, flag: c.flag, marked: / marked /i.test(n.tags), color: c.color || lookOf(deck).card || null, ownColor: c.color, label: (n.sfld || n.first || '').slice(0, 140), deck, css: nt.css, ord: c.ord, ...r,
     preview: pv, intervals: pv ? { 1: 'again', 2: '', 3: '', 4: 'done' } : { 1: human(o[1]), 2: human(o[2]), 3: human(o[3]), 4: human(o[4]) },
     autoplay: cfg.autoplay, showTimer: cfg.showTimer, maxAnswerSecs: cfg.maxAnswerSecs };
 }
-export function next(did, forceCard = null) {
+export function next(did, forceCard = null, skip = []) {
   const tree = deckTree(); const root = tree.byId.get(did); if (!root) throw bad('That deck no longer exists', 404);
-  let cid = forceCard && get('SELECT id FROM cards WHERE id=?', forceCard)?.id; cid ||= pick(did, tree);
-  const res = { deck: { id: root.id, name: root.name, filtered: root.filtered, description: root.description }, counts: root.counts, card: cid ? cardView(cid) : null };
+  let cid = forceCard && get('SELECT id FROM cards WHERE id=?', forceCard)?.id; if (!cid && skip.length) { skipped = ` AND c.id NOT IN (${inList(skip)})`; try { cid = pick(did, tree); } finally { skipped = ''; } } const again = !cid && skip.length > 0; cid ||= pick(did, tree);
+  const res = { deck: { id: root.id, name: root.name, filtered: root.filtered, description: root.description, look: lookOf(root.name) }, skipsUsedUp: again, counts: root.counts, card: cid ? cardView(cid) : null };
   if (!cid) {
     const ids = subtree(did).map((d) => d.id); const t = today();
     const x = get(`SELECT sum(state IN (1,3) AND ${live(t)}) l, min(CASE WHEN state IN (1,3) AND ${live(t)} THEN due END) at, sum(state=0 AND ${live(t)}) n, sum(state=2 AND due<=${t} AND ${live(t)}) r, sum(buried>=${t} AND suspended=0) b, sum(state=2 AND due<=${t + 1} AND suspended=0) tm, count(*) total FROM cards c WHERE did IN (${ids})`);
@@ -92,15 +95,18 @@ export function next(did, forceCard = null) {
   }
   return res;
 }
+/** When the goal unlocks, or 0 if it can be changed now. */
+export const goalLocked = () => { const u = settings().goalLock || 0; return u > clock.now() ? u : 0; };
+export function lockGoal(days) { if (goalLocked()) throw bad('Your goal is already locked'); if (![7, 14, 30, 60, 90].includes(days)) throw bad('Choose how long to lock it'); setRaw('app', { ...settings(), goalLock: clock.now() + days * DAY }); return goalLocked(); }
 export function streakInfo() {
   const t = today(); const days = all('SELECT day FROM streak_days').map((r) => r.day);
-  return { ...computeStreak(days, t), today: t, goal: settings().goal, todayCount: get('SELECT count(*) c FROM revlog WHERE day=? AND imported=0', t).c, days };
+  return { ...computeStreak(days, t), today: t, goal: settings().goal, goalAny: settings().goalAny, goalLock: goalLocked(), todayCount: get('SELECT count(*) c FROM revlog WHERE day=? AND imported=0', t).c, days };
 }
 /** Marks today done once the goal is met (or there is nothing left to study). Returns streak info if it just happened. */
 export function updateToday() {
   const t = today(); if (get('SELECT 1 x FROM streak_days WHERE day=?', t)) return null;
   const n = get('SELECT count(*) c FROM revlog WHERE day=? AND imported=0', t).c; if (!n) return null;
-  if (n < settings().goal) { const k = totals(); if (k.new + k.learn + k.review > 0) return null; }
+  if (n < settings().goal) { if (!settings().goalAny) return null; const k = totals(); if (k.new + k.learn + k.review > 0) return null; }
   run('INSERT INTO streak_days VALUES(?)', t); const s = streakInfo(); return { ...s, milestone: isMilestone(s.current) };
 }
 export function answer(cid, rating, timeMs) {

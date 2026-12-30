@@ -3,6 +3,7 @@ import * as webpush from 'web-push';
 import { all, get, run, getRaw, setRaw, settings, tz, today } from './db.js';
 import { clock, localHM, parseHM, dayStart } from './time.js';
 import { compose, LAPSE_DAYS } from './messages.js';
+import { BUDDIES, buddyOf } from '../public/js/buddies.js';
 import { computeStreak, isMilestone } from './streak.js';
 
 /** Lets the Google link refresh first, so a day finished on another device isn't nagged about. */
@@ -21,7 +22,7 @@ export function dueReminder({ minute, rollover, settings: s, streak, sent, waiti
   const since = (m) => (m - rollover * 60 + 1440) % 1440; // minutes since the study day began
   const now = since(minute); const warn = since(parseHM(s.warnTime)); const rem = since(parseHM(s.reminderTime)); const n = streak.current;
   const left = Math.max(1, streak.goal - streak.todayCount); const started = streak.goal > 1 && streak.todayCount > 0; const away = streak.lastDone == null ? 0 : streak.today - streak.lastDone;
-  const say = (kind, which) => ({ kind, ...compose(which, { style: s.tone, day: streak.today, waiting, left, goal: streak.goal, n, lost: streak.lastBroken || 0, away }) });
+  const say = (kind, which) => ({ kind, ...compose(which, { me: BUDDIES[buddyOf(s)].name, style: s.tone, day: streak.today, waiting, left, goal: streak.goal, n, lost: streak.lastBroken || 0, away }) });
   if (s.warnOn && n > 0 && now >= warn && !sent.has('warn')) return say('warn', started ? 'partial' : streak.freezes ? 'warnfreeze' : 'warn');
   // A reminder that is more than 3 hours late (server was off) is no longer useful.
   if (s.reminderOn && now >= rem && now < rem + 180 && !sent.has('reminder') && !sent.has('warn')) {
@@ -71,7 +72,7 @@ export async function tick() {
 /** Sent once a day, the moment the day's goal is met. */
 export async function celebrate(s) {
   const t = today(); const st = settings(); if (!st.celebrateOn || get("SELECT 1 x FROM notif_log WHERE day=? AND kind='done'", t) || inQuiet(localHM(clock.now(), tz()), parseHM(st.quietFrom), parseHM(st.quietTo))) return;
-  mark(t, 'done'); const earned = s.current % 7 === 0 ? ' You earned a streak freeze.' : '';
-  const m = compose(s.milestone ? 'milestone' : s.current === 1 ? 'first' : 'done', { style: st.tone, day: t, n: s.current }); await push({ title: m.title, body: m.body + earned, tag: 'streak', url: '/#/streak' }, { ttl: 600 });
+  mark(t, 'done'); const earned = s.earned > 1 ? ` You earned ${s.earned} streak freezes.` : s.earned ? ' You earned a streak freeze.' : '';
+  const m = compose(s.milestone ? 'milestone' : s.current === 1 ? 'first' : 'done', { me: BUDDIES[buddyOf(st)].name, style: st.tone, day: t, n: s.current }); await push({ title: m.title, body: m.body + earned, tag: 'streak', url: '/#/streak' }, { ttl: 600 });
 }
 export function startScheduler() { const h = setInterval(() => tick().catch((e) => console.error('Reminder check failed:', e.message)), 30000); h.unref(); return h; }

@@ -10,6 +10,7 @@ import * as P from './notify.js';
 import * as T from './timer.js';
 import * as L from './link.js';
 import { clock } from './time.js';
+import { timeline } from './widget.js';
 import { keepCopy, copyState, useCopies } from './phonecopy.js';
 
 export const token = process.env.STOKE_APP || ''; delete process.env.STOKE_APP;
@@ -29,9 +30,11 @@ export function planned() {
   const t = T.view(); if (t.running && s.focusNotify) { const at = clock.now() + t.left; out.push({ key: `focus:${Math.round(at / 5000)}`, at, tag: 'focus', url: '/#/focus', ...(t.phase === 'focus' ? { title: 'Focus session done', body: 'Time for a break.' } : { title: 'Break’s over', body: 'Ready for the next session?' }) }); }
   return out.sort((a, b) => a.at - b.at);
 }
-let last = '';
+let last = ''; let shown = '';
+/** What the home screen widget shows, now and over the next days, so it stays right while this isn't running. */
+function widget() { const w = timeline(); const s = JSON.stringify({ ...w, states: w.states.map((x, i) => (i ? x : { ...x, at: 0 })) }); if (s === shown) return; const f = path.join(D.dir(), 'widget.json'); fs.writeFileSync(`${f}.new`, JSON.stringify(w)); fs.renameSync(`${f}.new`, f); shown = s; say({ widget: true }); }
 export function alarms() {
-  if (!phone.on || !D.dir()) return; const f = path.join(D.dir(), 'alarms.json'); const s = JSON.stringify(planned()); if (s === last && fs.existsSync(f)) return;
+  if (!phone.on || !D.dir()) return; widget(); const f = path.join(D.dir(), 'alarms.json'); const s = JSON.stringify(planned()); if (s === last && fs.existsSync(f)) return;
   fs.writeFileSync(`${f}.new`, s); fs.renameSync(`${f}.new`, f); last = s; say({ alarms: true });
 }
 /** Asked by the app when an alarm goes off: is this one still worth showing? Checks other devices first. */
@@ -50,6 +53,8 @@ export function routes(app) {
   app.post('/api/phone/backup', (req, res) => { useCopies(!!req.body.on); res.json(state()); });
   app.post('/api/phone/backup/settings', (req, res) => { say({ open: 'backup' }); res.json({ ok: true }); });
   app.post('/api/phone/seen', (req, res) => { restored = false; res.json({ ok: true }); });
+  app.post('/api/phone/widget', (req, res) => { say({ open: 'widget' }); res.json({ ok: true }); });
+  app.post('/api/phone/share-app', (req, res) => { say({ shareText: String(req.body.text || '').slice(0, 600) }); res.json({ ok: true }); });
   app.post('/api/phone/look', (req, res) => { say({ dark: !!req.body.dark }); res.json({ ok: true }); });
   // The streak card: the page sends the picture, then Android's own share menu or file saver takes it from here.
   const card = () => path.join(D.dir(), 'share.png');

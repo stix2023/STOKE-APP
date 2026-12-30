@@ -15,6 +15,8 @@ import * as L from './link.js';
 import * as I from './ai.js';
 import * as F from './docs.js';
 import * as H from './phone.js';
+import { recap } from './recap.js';
+import { BUDDIES } from '../public/js/buddies.js';
 import * as G from './gdrive.js';
 import { findCards } from './search.js';
 import { parseSteps } from './sched.js';
@@ -73,22 +75,26 @@ export function createApp() {
   app.get('/api/export/text', (req, res) => attach(res, `stoke-${day()}.txt`, Buffer.from(A.exportText(Number(req.query.deck) || null))));
   app.get('/api/backup', (req, res) => attach(res, `stoke-backup-${day()}.zip`, backupZip()));
   app.post('/api/import/text/preview', (req, res) => { const p = A.parseText(String(req.body.text || ''), req.body.separator); res.json({ ...p, count: p.rows.length, rows: p.rows.slice(0, 5) }); });
+  app.post('/api/import/notebook', (req, res) => res.json(A.importNotebook(String(req.body.text || ''), req.body)));
   app.post('/api/import/text', (req, res) => res.json(A.importText(String(req.body.text || ''), req.body)));
 
   H.routes(app);
   /* ---- Home ---- */
   app.get('/api/home', (req, res) => {
     const t = Q.deckTree();
-    res.json({ decks: t.decks.map((d) => ({ id: d.id, name: d.name, preset: d.preset, filtered: d.filtered, description: d.description, parent: d.parent?.id ?? null, total: d.counts.total, new: d.counts.new, learn: d.counts.learn, review: d.counts.review })), streak: Q.streakInfo(), settings: D.settings(), undo: D.undoLabel() });
+    res.json({ decks: t.decks.map((d) => ({ id: d.id, name: d.name, preset: d.preset, filtered: d.filtered, description: d.description, look: d.look && JSON.parse(d.look), parent: d.parent?.id ?? null, total: d.counts.total, new: d.counts.new, learn: d.counts.learn, review: d.counts.review })), streak: Q.streakInfo(), settings: D.settings(), undo: D.undoLabel() });
   });
   app.get('/api/streak', (req, res) => res.json(Q.streakInfo()));
   app.post('/api/undo', (req, res) => { const u = D.undo(); if (!u) throw bad('Nothing to undo'); res.json({ ...u, undo: D.undoLabel() }); });
 
   /* ---- Studying ---- */
-  app.get('/api/study/:did', (req, res) => res.json({ ...Q.next(+req.params.did, Number(req.query.card) || null), undo: D.undoLabel() }));
+  const skips = (l) => (Array.isArray(l) ? l : []).map(Number).filter((n) => Number.isSafeInteger(n) && n > 0).slice(0, 500);
+  app.get('/api/recap/:period', (req, res) => res.json(recap(req.params.period, Number(req.query.back) || 0)));
+  app.post('/api/goal/lock', (req, res) => { Q.lockGoal(Number(req.body.days)); res.json(Q.streakInfo()); });
+  app.get('/api/study/:did', (req, res) => res.json({ ...Q.next(+req.params.did, Number(req.query.card) || null, skips(String(req.query.skip || '').split(','))), undo: D.undoLabel() }));
   app.post('/api/answer', (req, res) => {
     const { cid, rating, ms, did } = req.body; const r = Q.answer(cid, rating, ms); if (r.streak) { P.celebrate(r.streak).catch((e) => console.error('Push failed:', e.message)); L.soon(0); } // tell Google at once, so no email nags about a finished day
-    let nx; try { nx = Q.next(did); } catch { nx = null; } res.json({ ...r, next: nx && { ...nx, undo: D.undoLabel() } });
+    let nx; try { nx = Q.next(did, null, skips(req.body.skip)); } catch { nx = null; } res.json({ ...r, next: nx && { ...nx, undo: D.undoLabel() } });
   });
   app.post('/api/custom/:did', (req, res) => res.json(Q.customStudy(+req.params.did, req.body)));
   app.post('/api/filtered', (req, res) => res.json(Q.createFiltered(req.body.name, req.body)));
@@ -96,7 +102,7 @@ export function createApp() {
 
   /* ---- Decks and options ---- */
   app.post('/api/decks', (req, res) => { const n = N.cleanDeckName(req.body.name); if (N.deckByName(n)) throw bad('You already have a deck with that name'); res.json({ id: undoable('Create deck', () => N.ensureDeck(n)) }); });
-  app.patch('/api/decks/:id', (req, res) => { const id = +req.params.id; const b = req.body; undoable('Edit deck', () => { if (b.name !== undefined) N.renameDeck(id, b.name); if (b.description !== undefined) run('UPDATE decks SET description=? WHERE id=?', String(b.description), id); if (b.preset !== undefined) { if (!get('SELECT 1 x FROM presets WHERE id=?', b.preset)) throw bad('Unknown preset'); const list = b.withChildren ? N.subtree(id).map((d) => d.id) : [id]; for (const d of list) run('UPDATE decks SET preset=? WHERE id=?', b.preset, d); } }); res.json({ ok: true }); });
+  app.patch('/api/decks/:id', (req, res) => { const id = +req.params.id; const b = req.body; undoable('Edit deck', () => { if (b.name !== undefined) N.renameDeck(id, b.name); if (b.description !== undefined) run('UPDATE decks SET description=? WHERE id=?', String(b.description), id); if (b.look !== undefined) { const l = { deck: N.color(b.look?.deck), card: N.color(b.look?.card) }; for (const k of Object.keys(l)) if (!l[k]) delete l[k]; run('UPDATE decks SET look=? WHERE id=?', Object.keys(l).length ? JSON.stringify(l) : null, id); } if (b.preset !== undefined) { if (!get('SELECT 1 x FROM presets WHERE id=?', b.preset)) throw bad('Unknown preset'); const list = b.withChildren ? N.subtree(id).map((d) => d.id) : [id]; for (const d of list) run('UPDATE decks SET preset=? WHERE id=?', b.preset, d); } }); res.json({ ok: true }); });
   app.delete('/api/decks/:id', (req, res) => { N.deleteDeck(+req.params.id); res.json({ ok: true }); });
   app.post('/api/decks/:id/unbury', (req, res) => { const l = N.inList(N.subtree(+req.params.id).map((d) => d.id)); undoable('Unbury', () => run(`UPDATE cards SET buried=-1 WHERE did IN (${l})`)); res.json({ ok: true }); });
   app.get('/api/presets', (req, res) => res.json(all('SELECT id FROM presets ORDER BY name').map((r) => ({ ...Q.preset(r.id), decks: get('SELECT count(*) c FROM decks WHERE preset=? AND filtered IS NULL', r.id).c }))));
@@ -149,9 +155,11 @@ export function createApp() {
   app.get('/api/tools/media', (req, res) => res.json(unused()));
   app.post('/api/tools/media/clean', (req, res) => { const u = unused().unused; for (const f of u) fs.rmSync(path.join(D.mediaDir(), f)); res.json({ count: u.length }); });
   app.put('/api/settings', (req, res) => {
-    const cur = D.settings(); const o = { ...cur }; for (const k of Object.keys(D.DEFAULT_SETTINGS)) if (req.body[k] !== undefined) o[k] = req.body[k];
+    const cur = D.settings(); const o = { ...cur }; for (const k of Object.keys(D.DEFAULT_SETTINGS)) if (k !== 'goalLock' && req.body[k] !== undefined) o[k] = req.body[k];
+    if (!Object.hasOwn(BUDDIES, String(o.buddy))) throw bad('Unknown study buddy'); for (const k of ['swipeLeft', 'swipeRight', 'swipeUp', 'swipeDown']) if (!['again', 'hard', 'good', 'easy', 'skip', 'question', 'none'].includes(o[k])) throw bad('Unknown swipe'); if (!['none', 'answer', 'skip'].includes(o.swipeFront)) throw bad('Unknown swipe');
+    const until = Q.goalLocked(); if (until && (Number(o.goal) !== cur.goal || !!o.goalAny !== cur.goalAny)) throw bad(`You locked your daily goal until ${new Date(until).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: cur.tz || 'UTC' })}`);
     if (!validTz(o.tz)) throw bad('Unknown time zone'); for (const k of ['reminderTime', 'warnTime', 'quietFrom', 'quietTo']) if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(o[k])) throw bad('Enter times like 18:00');
-    const int = (k, a, b, l) => { o[k] = Math.round(Number(o[k])); if (!(o[k] >= a && o[k] <= b)) throw bad(`${l} must be between ${a} and ${b}`); }; int('goal', 1, 999, 'Daily goal'); int('rollover', 0, 12, 'Start of day'); int('learnAhead', 0, 720, 'Learn-ahead minutes'); int('focusMin', 1, 180, 'Focus minutes'); int('breakMin', 1, 60, 'Short break minutes'); int('longMin', 1, 120, 'Long break minutes'); int('longEvery', 1, 12, 'Sessions before a long break'); if (!['auto', 'light', 'dark'].includes(o.theme)) throw bad('Unknown theme'); if (!['playful', 'gentle'].includes(o.tone)) throw bad('Unknown reminder style'); for (const k of ['reminderOn', 'warnOn', 'emailReminder', 'emailWarn', 'swipe', 'haptics', 'welcomed', 'celebrateOn']) o[k] = !!o[k];
+    const int = (k, a, b, l) => { o[k] = Math.round(Number(o[k])); if (!(o[k] >= a && o[k] <= b)) throw bad(`${l} must be between ${a} and ${b}`); }; int('goal', 1, 999, 'Daily goal'); int('rollover', 0, 12, 'Start of day'); int('learnAhead', 0, 720, 'Learn-ahead minutes'); int('focusMin', 1, 180, 'Focus minutes'); int('breakMin', 1, 60, 'Short break minutes'); int('longMin', 1, 120, 'Long break minutes'); int('longEvery', 1, 12, 'Sessions before a long break'); if (!['auto', 'light', 'dark'].includes(o.theme)) throw bad('Unknown theme'); if (!['playful', 'gentle'].includes(o.tone)) throw bad('Unknown reminder style'); for (const k of ['reminderOn', 'warnOn', 'emailReminder', 'emailWarn', 'swipe', 'haptics', 'welcomed', 'goalAny', 'buddyOn', 'toured', 'celebrateOn']) o[k] = !!o[k];
     D.tx(() => { D.setRaw('app', o); Q.updateToday(); }); res.json(D.settings());
   });
   app.post('/api/password', (req, res) => { if (process.env.APP_PASSWORD) throw bad('The password is set by the server’s APP_PASSWORD setting, so change it there'); if (!checkPassword(req.body.current ?? '', D.getRaw('password'))) throw bad('Your current password isn’t right'); if (String(req.body.next || '').length < 8) throw bad('Use at least 8 characters'); D.setRaw('password', hashPassword(req.body.next)); run('DELETE FROM sessions'); signIn(req, res); res.json({ ok: true }); });

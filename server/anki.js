@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
 import { unzipSync, zipSync } from 'fflate';
-import { all, get, run, tx, clearUndo, mediaDir, newId, today, dayOf, tz, settings, stripHtml } from './db.js';
+import { all, get, run, tx, clearUndo, mediaDir, newId, today, dayOf, tz, settings, stripHtml, undoable } from './db.js';
 import { bad, notetype, createNotetype, insertNote, generateCards, ensureDeck, subtree, chunk, inList, packTags } from './notes.js';
 import { preset } from './queue.js';
 import { replay, memoryFromSm2, parseSteps } from './sched.js';
@@ -196,6 +196,19 @@ export function parseText(text, sepName) {
   }
   const col = (k) => (head[`${k} column`] ? +head[`${k} column`] - 1 : null);
   return { rows, separator: Object.entries(SEPS).find(([, v]) => v === sep)?.[0] ?? sep, html: head.html === 'true', columns: rows.reduce((a, r) => Math.max(a, r.length), 0), tagsCol: col('tags'), deckCol: col('deck'), notetypeCol: col('notetype'), guidCol: col('guid'), deck: head.deck, notetype: head.notetype };
+}
+/** Flashcards downloaded from NotebookLM (now Gemini Notebook): a CSV with the question, then the answer. */
+export function readNotebook(text) {
+  text = String(text).replace(/^\uFEFF/, ''); if (!text.trim()) throw bad('That file is empty'); const p = parseText(text.replace(/^#/gm, '\u2060#'), text.split('\n')[0].includes('\t') ? 'tab' : 'comma'); let rows = p.rows.map((r) => r.map((x) => x.replace(/\u2060/g, '').trim()));
+  if (rows.length && /^(front|question|term|prompt|card front|flashcard front)$/i.test(rows[0][0]) && /^(back|answer|definition|response|card back|flashcard back)$/i.test(rows[0][1] || '')) rows = rows.slice(1);
+  const good = rows.filter((r) => r[0] && r[1]); if (!good.length) throw bad('No flashcards were found in that file. In NotebookLM, open your flashcards and use Download to get the CSV file.'); return { cards: good.map((r) => ({ front: r[0], back: r[1] })), left: rows.length - good.length };
+}
+const fancy = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/\$\$([^$]+)\$\$/g, '\\[$1\\]').replace(/(^|[^\\$\w])\$([^$\n]*[\\^_{}=][^$\n]*)\$(?!\d)/g, '$1\\($2\\)').replace(/\r?\n/g, '<br>');
+export function importNotebook(text, { deck, did, preview } = {}) {
+  const { cards, left } = readNotebook(text); if (preview) return { count: cards.length, left, sample: cards.slice(0, 3) };
+  const nt = all('SELECT id FROM notetypes ORDER BY id').map((x) => notetype(x.id)).find((x) => !x.cloze && x.fields.length >= 2 && x.templates.length === 1); if (!nt) throw bad('Stoke needs a note type with a front and a back'); const res = { added: 0, skipped: 0, left };
+  return undoable('Import from NotebookLM', () => { const to = did ? Number(did) : ensureDeck(String(deck || '').trim() || 'NotebookLM'); const d = get('SELECT filtered FROM decks WHERE id=?', to); if (!d) throw bad('That deck no longer exists', 404); if (d.filtered) throw bad('You can’t add cards to a custom study deck');
+    for (const c of cards) { const f = fancy(c.front); if (get('SELECT 1 x FROM notes n JOIN cards c ON c.nid=n.id WHERE n.ntid=? AND n.first=? AND c.did=?', nt.id, stripHtml(f), to)) { res.skipped++; continue; } const nid = insertNote({ ntid: nt.id, fields: { [nt.fields[0].name]: f, [nt.fields[1].name]: fancy(c.back) }, tags: ['notebooklm'] }, nt); generateCards(nid, to, nt); res.added++; } return { ...res, did: to }; });
 }
 export function importText(text, { separator, html, ntid, did, map, tagsCol = null, deckCol = null, guidCol = null, notetypeCol = null, tags = '', dupes = 'update' }) {
   const p = parseText(text, separator); const res = { added: 0, updated: 0, skipped: 0 }; const cache = new Map(); const esc = (s) => (html ? s : s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')).replace(/\r?\n/g, '<br>');

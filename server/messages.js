@@ -23,11 +23,11 @@ const GENTLE = {
 export const BANK = { playful: PLAYFUL, gentle: GENTLE };
 const daysOf = (n) => `${n} day${n === 1 ? '' : 's'}`; const cards = (n) => `${n} card${n === 1 ? '' : 's'}`;
 /** Picks by day number, so the wording rotates and the same day always reads the same. */
-export function compose(kind, { style = 'playful', day = 0, waiting = 0, left = 1, goal = 1, n = 0, lost = 0, away = 0 }) {
+export function compose(kind, { me = 'Cinder', style = 'playful', day = 0, waiting = 0, left = 1, goal = 1, n = 0, lost = 0, away = 0 }) {
   const list = (BANK[style] || PLAYFUL)[kind]; const [t, b] = list[((day % list.length) + list.length) % list.length];
   const v = { n, next: n + 1, left: cards(left), goal: cards(goal), due: waiting ? `${cards(waiting)} ${waiting === 1 ? 'is' : 'are'} ready.` : '', lost, away, days: daysOf(n), lostdays: daysOf(lost) };
   const fill = (s) => { const x = s.replace(/\{(\w+)\}/g, (_, k) => v[k]).replace(/ {2,}/g, ' ').trim(); return x[0].toUpperCase() + x.slice(1); };
-  return { title: fill(t), body: fill(b) || `Review ${cards(goal)} to make today count.` };
+  const own = (s) => s.replaceAll('I’m a flame. I need lighting.', me === 'Flint' ? 'I’m a rock. I need a spark.' : 'I’m a flame. I need lighting.').replaceAll('Cinder', me); return { title: own(fill(t)), body: own(fill(b)) || `Review ${cards(goal)} to make today count.` };
 }
 /** After a streak ends, reminders thin out and then stop, rather than nagging forever. */
 export const LAPSE_DAYS = [1, 2, 3, 4, 6, 8, 11, 15, 22, 30];
