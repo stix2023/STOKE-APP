@@ -32,9 +32,13 @@ Cinder, Blaze, Ember, Ash, Flint and Fiamma are made-up characters. What they sa
 
 Streaks, freezes and milestones are there for motivation. They have no money value, can't be bought, sold or swapped, and may change as Stoke changes. If you lock your daily goal, you agree that you can't change it until the date you chose, on any of your devices. Missing a day while it's locked can end your streak. Locking never stops you from using your cards.
 
+## Quizzes, quests and exam dates
+
+Quizzes are made automatically from your own cards, so a wrong card makes a wrong quiz. The exam planner is a guide. It doesn't promise that you'll be ready or what result you'll get, and it only knows the date you give it, so check your real exam date and time with your school. Quests are there for motivation and have no money value.
+
 ## Sharing
 
-When you share Stoke or your streak, you choose the app and the people. The app you share to has its own terms. Please don't send Stoke to people who don't want it.
+When you share Stoke, your streak or a deck, you choose the app and the people. Before you send a deck, make sure you have the right to share everything in it, including pictures and text from books or lecturers. When someone sends you a deck, only add it if you trust them. Stoke doesn't check decks. The app you share to has its own terms. Please don't send Stoke to people who don't want it.
 
 ## The AI assistant
 

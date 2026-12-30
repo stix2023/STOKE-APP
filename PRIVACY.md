@@ -14,7 +14,7 @@ When you import a file from Anki, NotebookLM or anywhere else, Stoke reads it on
 
 ## Your study buddy and reviews
 
-The character you choose, your colours, your swipe choices and your daily, weekly and monthly reviews are kept with your cards. The reviews are worked out on your device.
+The character you choose, your colours, your swipe choices, exam dates, easy days, quiz answers and your daily, weekly and monthly reviews are kept with your cards. The reviews are worked out on your device.
 
 ## Google
 
@@ -45,7 +45,7 @@ On Android, the widget shows your streak, your character's name and a short mess
 
 ## Sharing
 
-When you share Stoke or your streak card, the message or picture goes to the app you choose, and that app's own privacy policy applies. A streak card shows only your streak and your last seven days. Stoke doesn't see who you share with. On Android it's told only that an app was chosen, so that your character can thank you.
+When you share Stoke or your streak card, the message or picture goes to the app you choose, and that app's own privacy policy applies. A streak card shows only your streak and your last seven days. A deck you send holds its cards, tags, pictures, sounds and colours, but not your study history, streak or exam date. Stoke doesn't see who you share with. On Android it's told only that an app was chosen, so that your character can thank you.
 
 ## Children
 

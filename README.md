@@ -21,6 +21,11 @@ Open http://localhost:3000. The first start prints a password; you can change it
 - The streak goal can be locked for 1 week to 90 days. Every 7 days earns a freeze, and so do 30, 50, 100, 200 and 365.
 - Stats has a daily, weekly and monthly review with the most repeated card.
 - Import reads the CSV that NotebookLM downloads.
+- Quick quiz makes multiple choice, true or false and fill-in-the-blank questions from the cards. Answers count for the day but never change the schedule.
+- A deck can have an exam date. New cards are paced to finish two days before it, and every card comes back once in the last week.
+- Easy days (Settings) make chosen weekdays lighter or empty.
+- Three daily quests, and one tap to practise recent mistakes from every deck.
+- Send to a friend makes an ordinary Anki package that also carries the colours. On Android, Stoke opens such files directly.
 
 After changing how the characters look, run `node android/faces.mjs` to redraw the widget's faces.
 

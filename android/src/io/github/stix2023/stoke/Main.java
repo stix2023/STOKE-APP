@@ -26,7 +26,7 @@ public class Main extends Activity implements Engine.Listener {
   @Override public void onCreate(Bundle b) {
     super.onCreate(b); dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES; go = b != null ? b.getString("at") : route(getIntent()); if (b != null) saving = b.getString("saving"); root = new FrameLayout(this); setContentView(root);
     if (Build.VERSION.SDK_INT >= 30) { getWindow().setDecorFitsSystemWindows(false); root.setOnApplyWindowInsetsListener((v, i) -> { android.graphics.Insets s = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime()); v.setPadding(s.left, s.top, s.right, s.bottom); return WindowInsets.CONSUMED; }); }
-    cover(); look(); PackageInfo p = WebView.getCurrentWebViewPackage(); int v = 0; try { v = Integer.parseInt(p.versionName.split("\\.")[0]); } catch (Exception e) { /* unknown, so try */ }
+    if (b == null) receive(getIntent()); cover(); look(); PackageInfo p = WebView.getCurrentWebViewPackage(); int v = 0; try { v = Integer.parseInt(p.versionName.split("\\.")[0]); } catch (Exception e) { /* unknown, so try */ }
     if (p == null || (v > 0 && v < 90)) { note.setText("Stoke needs a newer version of “Android System WebView”. Update it in the Play Store, then open Stoke again."); again.setText("Open the Play Store"); again.setVisibility(View.VISIBLE); again.setOnClickListener(x -> open(Uri.parse("market://details?id=" + (p == null ? "com.google.android.webview" : p.packageName)))); return; }
     web(); Engine.listen(this);
   }
@@ -65,6 +65,7 @@ public class Main extends Activity implements Engine.Listener {
   @Override public void failed(String why) { cover.setVisibility(View.VISIBLE); note.setText("Stoke couldn’t start.\n\n" + (why == null ? "" : why.length() > 500 ? why.substring(why.length() - 500) : why)); again.setVisibility(View.VISIBLE); }
   @Override public void message(JSONObject m) {
     if (m.has("share")) try { Uri u = Share.CARD; Intent i = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, u).putExtra(Intent.EXTRA_TEXT, m.optString("share")).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); i.setClipData(ClipData.newRawUri("", u)); startActivity(Intent.createChooser(i, null)); } catch (ActivityNotFoundException e) { toast("No app on this phone can share pictures"); }
+    if (m.has("shareFile")) { Uri u = Share.deck(m.optString("shareFile")); Intent i = new Intent(Intent.ACTION_SEND).setType("application/octet-stream").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); i.setClipData(ClipData.newRawUri("", u)); startActivity(Intent.createChooser(i, null)); }
     if (m.has("shareText")) { shared = false; PendingIntent done = PendingIntent.getBroadcast(this, 2, new Intent(this, Alarm.class).setAction("io.github.stix2023.stoke.SHARED"), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE); startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.optString("shareText")).putExtra(Intent.EXTRA_SUBJECT, "Try Stoke"), null, done.getIntentSender())); }
     if ("widget".equals(m.optString("open"))) { AppWidgetManager w = AppWidgetManager.getInstance(this); if (!w.isRequestPinAppWidgetSupported() || !w.requestPinAppWidget(new ComponentName(this, Streak.class), null, null)) toast("Press and hold your home screen, tap Widgets, then choose Stoke"); }
     if ("backup".equals(m.optString("open"))) try { startActivity(new Intent(Settings.ACTION_PRIVACY_SETTINGS)); } catch (ActivityNotFoundException e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
@@ -79,7 +80,14 @@ public class Main extends Activity implements Engine.Listener {
   /* ---- Android events ---- */
   private static String route(Intent i) { String g = i == null ? null : i.getStringExtra("go"); return g != null && g.matches("/#/[a-z]*") ? g.substring(1) : null; }
   private String at() { String u = web == null ? null : web.getUrl(); int h = u == null ? -1 : u.indexOf('#'); return h < 0 ? null : u.substring(h); }
-  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); String g = route(i); if (g == null) return; if (loadedFor != null && web != null) web.evaluateJavascript("location.hash='" + g + "'", null); else go = g; }
+  /** A deck file opened with Stoke, or shared to it. It is copied first, then Stoke asks whether to add it. */
+  private void receive(Intent i) {
+    String a = i == null ? null : i.getAction(); Uri u = Intent.ACTION_VIEW.equals(a) ? i.getData() : Intent.ACTION_SEND.equals(a) ? (Uri) i.getParcelableExtra(Intent.EXTRA_STREAM) : null; if (u == null || !"content".equals(u.getScheme()) || getPackageName().concat(".share").equals(u.getAuthority())) return; i.setAction(Intent.ACTION_MAIN);
+    final Context c = getApplicationContext(); new Thread(() -> { boolean ok = false; File dir = new File(c.getFilesDir(), "data"), tmp = new File(dir, "incoming.new"); dir.mkdirs();
+      try (InputStream in = c.getContentResolver().openInputStream(u); OutputStream o = new FileOutputStream(tmp)) { byte[] b = new byte[65536]; long all = 0; int n; while ((n = in.read(b)) > 0) { all += n; if (all > 200000000L) throw new IOException("Too big"); o.write(b, 0, n); } ok = true; } catch (Exception e) { Log.w(Engine.TAG, "Opening a deck", e); }
+      final boolean done = ok && tmp.renameTo(new File(dir, "incoming.apkg")); if (!done) tmp.delete(); runOnUiThread(() -> { if (!done) toast("Stoke couldn’t open that file"); else if (loadedFor != null && web != null) web.evaluateJavascript("if(location.hash==='#/received')location.reload();else location.hash='#/received'", null); else go = "#/received"; }); }, "stoke-deck").start();
+  }
+  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); receive(i); String g = route(i); if (g == null) return; if (loadedFor != null && web != null) web.evaluateJavascript("location.hash='" + g + "'", null); else go = g; }
   @Override protected void onStart() { super.onStart(); visible = true; if (web == null) return; web.onResume(); Engine.start(this); Notes.allowed(this); }
   @Override protected void onResume() { super.onResume(); Notes.allowed(this); if (shared && web != null) { shared = false; web.postDelayed(() -> { if (web != null) web.evaluateJavascript("dispatchEvent(new Event('app-shared'))", null); }, 400); } }
   @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) look(); }
