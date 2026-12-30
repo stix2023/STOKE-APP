@@ -14,7 +14,13 @@ export async function enablePush() {
   try { sub = await reg.pushManager.subscribe(opt); } catch (e) { const old = await reg.pushManager.getSubscription(); if (!old) throw new Error('This browser couldn’t sign up for notifications. Private windows and some browsers block them.'); await old.unsubscribe(); sub = await reg.pushManager.subscribe(opt); } await api('/push', { body: { sub: sub.toJSON(), label: device() } });
 }
 /** Keep the server's copy of this device current (browsers rotate these). */
-export async function syncPush() { if (APP) return; const r = await navigator.serviceWorker?.getRegistration(); const sub = await r?.pushManager?.getSubscription(); if (sub && Notification.permission === 'granted') await api('/push', { body: { sub: sub.toJSON(), label: device() } }); }
+export async function syncPush() {
+  if (APP) return; const r = await navigator.serviceWorker?.getRegistration(); let sub = await r?.pushManager?.getSubscription(); if (!sub || Notification.permission !== 'granted') return;
+  // A new server has a new key, and messages signed with it are refused for a sign-up made with the old one.
+  const { key } = await api('/push'); const want = keyBytes(key); const had = sub.options?.applicationServerKey && new Uint8Array(sub.options.applicationServerKey);
+  if (had && (had.length !== want.length || had.some((x, i) => x !== want[i]))) { await api('/push/remove', { body: { endpoint: sub.endpoint } }); await sub.unsubscribe(); sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want }); }
+  await api('/push', { body: { sub: sub.toJSON(), label: device() } });
+}
 async function disablePush() { if (APP) return api('/phone/notify', { body: { on: false } }); const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (sub) { await api('/push/remove', { body: { endpoint: sub.endpoint } }); await sub.unsubscribe(); } }
 export const WHY = { ios: 'On iPhone and iPad, notifications work once Stoke is on your Home Screen. In Safari, tap Share, choose “Add to Home Screen”, open Stoke from there and come back to this page.', denied: 'Notifications are blocked for this site. Allow them in your browser’s site settings, then reload.', unsupported: 'This browser doesn’t support notifications. Try Chrome, Edge, Firefox or Safari.', insecure: 'Notifications need a secure (https) address. They also work on localhost.' };
 export function pushPanel() {

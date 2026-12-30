@@ -26,7 +26,7 @@ function checkNt(nt) {
   if (!nt.fields?.length) throw bad('A note type needs at least one field');
   if (!nt.templates?.length) throw bad('A note type needs at least one card template');
   const names = nt.fields.map((f) => f.name.trim());
-  if (names.some((n) => !n || /[:"{}#^/]/.test(n))) throw bad('Field names can’t be empty or contain : " { } # ^ /');
+  if (names.some((n) => !n || /[:"{}]|^[#^/]/.test(n))) throw bad('Field names can’t be empty, contain : " { } or start with # ^ /');
   if (new Set(names.map((n) => n.toLowerCase())).size !== names.length) throw bad('Two fields have the same name');
   if (names.includes('FrontSide')) throw bad('“FrontSide” is reserved');
   if (nt.cloze && !nt.templates[0].qfmt.includes('cloze:')) throw bad('The front template of a fill-in-the-blank type needs {{cloze:Field}}');
@@ -38,6 +38,7 @@ export function createNotetype(nt) {
   run('INSERT INTO notetypes(id,name,cloze,fields,templates,css,sortf) VALUES(?,?,?,?,?,?,?)', id, name, nt.cloze ? 1 : 0, JSON.stringify(nt.fields), JSON.stringify(nt.templates), nt.css || '', nt.sortf || 0);
   return id;
 }
+export const fieldKey = (f) => f.key ?? f.name;
 /** fields/templates may carry `from` = their previous index, so content follows renames and reorders. */
 export function updateNotetype(id, nt) {
   const old = notetype(id); checkNt({ ...nt, cloze: old.cloze });
@@ -48,7 +49,9 @@ export function updateNotetype(id, nt) {
     const ren = nt.fields.filter((f) => f.from != null && old.fields[f.from] && old.fields[f.from].name !== f.name).map((f) => [old.fields[f.from].name, f.name]);
     const fix = (s) => s.replace(/\{\{([#^/]?)([^{}]*?)([^:{}]+)\}\}/g, (m, a, pre, key) => { const r = ren.find(([o]) => o === key.trim()); return r ? `{{${a}${pre}${r[1]}}}` : m; });
     const templates = nt.templates.map((t) => ({ name: t.name, qfmt: fix(t.qfmt), afmt: fix(t.afmt) }));
-    const fields = nt.fields.map(({ from, ...f }) => ({ ...f, name: f.name.trim() }));
+    // `key` stays with a field through renames and moves, so sync can match fields between devices. A field without one goes by its name.
+    const keys = nt.fields.map((f) => (old.fields[f.from] ? fieldKey(old.fields[f.from]) : null)); nt.fields.forEach((f, i) => { if (keys[i] == null) keys[i] = keys.includes(f.name.trim()) ? crypto.randomUUID() : f.name.trim(); });
+    const fields = nt.fields.map(({ from, ...f }, i) => ({ ...f, name: f.name.trim(), key: keys[i] }));
     const sortf = Math.min(nt.sortf || 0, fields.length - 1);
     run('UPDATE notetypes SET name=?,fields=?,templates=?,css=?,sortf=? WHERE id=?', nt.name.trim(), JSON.stringify(fields), JSON.stringify(templates), nt.css || '', sortf, id);
     const fieldsMoved = fmap.length !== old.fields.length || fmap.some((f, i) => f !== i) || sortf !== old.sortf;
@@ -57,17 +60,18 @@ export function updateNotetype(id, nt) {
         const v = n.flds.split('\x1f'); saveFlds(n.id, fmap.map((f) => (f == null ? '' : v[f] ?? '')), sortf);
       }
     }
+    const home = new Map(); // each note's deck, for notes that lose all their cards below
     if (!old.cloze && (tmap.length !== old.templates.length || tmap.some((t, i) => t !== i))) {
-      const cards = all('SELECT c.id,c.ord FROM cards c JOIN notes n ON n.id=c.nid WHERE n.ntid=?', id);
+      const cards = all('SELECT c.id,c.nid,c.ord,c.did,c.odid FROM cards c JOIN notes n ON n.id=c.nid WHERE n.ntid=? ORDER BY c.ord', id);
       for (const c of cards) {
+        if (!home.has(c.nid)) home.set(c.nid, c.odid || c.did);
         const to = tmap.indexOf(c.ord);
         if (to < 0) run('DELETE FROM cards WHERE id=?', c.id); else if (to !== c.ord) run('UPDATE cards SET ord=? WHERE id=?', to, c.id);
       }
-      run('DELETE FROM notes WHERE ntid=? AND id NOT IN (SELECT nid FROM cards)', id);
     }
     if (JSON.stringify(templates) !== JSON.stringify(old.templates) || fieldsMoved) {
       const fresh = notetype(id);
-      for (const n of all('SELECT id FROM notes WHERE ntid=?', id)) generateCards(n.id, null, fresh);
+      for (const n of all('SELECT id FROM notes WHERE ntid=?', id)) { generateCards(n.id, home.get(n.id), fresh); keepOne(n.id, home.get(n.id)); }
     }
   });
 }
@@ -81,8 +85,10 @@ export function deleteNotetype(id) {
 }
 
 /* ---- Notes ---- */
-const clean = (v) => String(v ?? '').replace(/\x1f/g, '');
-function saveFlds(nid, vals, sortf) {
+/** Files are stored by bare name; the page shows them from /media/, which must not end up in a note. */
+const bareMedia = (s) => s.replace(/(\bsrc\s*=\s*)(["'])\/media\/(.*?)\2/gi, (m, a, q, n) => { let d = n; try { d = decodeURIComponent(n); } catch { /* not encoded */ } return `${a}${q}${d.includes(q) ? n : d.replace(/&(?!amp;)/g, '&amp;')}${q}`; });
+const clean = (v) => bareMedia(String(v ?? '').replace(/\x1f/g, ''));
+export function saveFlds(nid, vals, sortf) {
   run('UPDATE notes SET flds=?,sfld=?,first=?,mod=? WHERE id=?', vals.join('\x1f'), stripHtml(vals[sortf] ?? ''), stripHtml(vals[0]), clock.now(), nid);
 }
 export function insertNote({ ntid, fields, tags, guid, id, mod }, nt = notetype(ntid)) {
@@ -102,6 +108,8 @@ export function generateCards(nid, did, nt) {
   for (const o of want) run('INSERT INTO cards(id,nid,did,ord,due) VALUES(?,?,?,?,?)', newId('cards'), nid, deck, o, pos);
   return want.length;
 }
+/** A note is only reachable through its cards, so one that would have none keeps an empty card rather than vanish. */
+function keepOne(nid, did) { if (!get('SELECT 1 x FROM cards WHERE nid=?', nid)) run('INSERT INTO cards(id,nid,did,ord,due) VALUES(?,?,?,0,?)', newId('cards'), nid, did ?? 1, nextPos()); }
 export function addNote({ ntid, did, fields, tags }) {
   const nt = notetype(ntid); const d = get('SELECT * FROM decks WHERE id=?', did);
   if (!d) throw bad('Choose a deck'); if (d.filtered) throw bad('You can’t add notes to a custom study deck');
@@ -131,7 +139,7 @@ export function changeNotetype(nids, toId, fmap, tmap) {
   undoable('Change note type', () => {
     for (const nid of nids) {
       const n = get('SELECT * FROM notes WHERE id=?', nid); if (!n || n.ntid === to.id) continue;
-      const v = n.flds.split('\x1f'); const from = notetype(n.ntid); const home = get('SELECT CASE WHEN odid THEN odid ELSE did END d FROM cards WHERE nid=? ORDER BY ord', nid)?.d ?? 1;
+      const v = n.flds.split('\x1f'); const from = notetype(n.ntid); const home = get('SELECT CASE WHEN odid THEN odid ELSE did END d FROM cards WHERE nid=? ORDER BY ord', nid)?.d;
       run('UPDATE notes SET ntid=? WHERE id=?', to.id, nid);
       saveFlds(nid, to.fields.map((_, i) => (fmap[i] == null ? '' : v[fmap[i]] ?? '')), to.sortf);
       if (!to.cloze && !from.cloze) {
@@ -140,8 +148,7 @@ export function changeNotetype(nids, toId, fmap, tmap) {
           if (o < 0) run('DELETE FROM cards WHERE id=?', c.id); else run('UPDATE cards SET ord=? WHERE id=?', o, c.id);
         }
       } else if (!to.cloze) run('DELETE FROM cards WHERE nid=? AND ord>=?', nid, to.templates.length);
-      generateCards(nid, home, to);
-      if (!get('SELECT 1 x FROM cards WHERE nid=?', nid)) run('INSERT INTO cards(id,nid,did,ord,due) VALUES(?,?,?,0,?)', newId('cards'), nid, home, nextPos());
+      generateCards(nid, home, to); keepOne(nid, home);
     }
   });
 }
@@ -195,6 +202,7 @@ export function renameDeck(id, raw) {
   if (name === d.name) return;
   if (id !== 1) makeRoom(name); const clash = deckByName(name); if (clash && clash.id !== d.id) throw bad('You already have a deck with that name');
   if (name.toLowerCase().startsWith(`${d.name.toLowerCase()}::`)) throw bad('A deck can’t be moved inside itself');
+  const up = name.split('::').slice(0, -1); if (up.some((_, i) => deckByName(up.slice(0, i + 1).join('::'))?.filtered)) throw bad('A custom study deck can’t contain other decks');
   undoable('Rename deck', () => {
     for (const k of kids) if (deckByName(name + k.name.slice(d.name.length)) && clash?.id !== d.id) throw bad('A subdeck with the same name already exists there');
     if (name.includes('::')) ensureDeck(name.split('::').slice(0, -1).join('::'));

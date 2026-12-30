@@ -1,3 +1,5 @@
+/** A search for exactly this deck, even if its name has characters that mean something in a search. */
+export const deckQuery = (name) => `deck:"${name.replace(/[\\*_]/g, '\\$&')}"`;
 export function h(spec, props, ...kids) {
   if (props === null || typeof props !== 'object' || props instanceof Node || Array.isArray(props)) { kids.unshift(props); props = {}; }
   const [tag, ...cls] = spec.split('.'); const el = document.createElement(tag || 'div'); if (cls.length) el.className = cls.join(' ');
@@ -26,7 +28,7 @@ export function toast(msg, { error = false, action } = {}) {
 }
 /** Wrap an async handler so failures are always shown. */
 export const act = (fn) => async (e) => { const b = e?.currentTarget; const lock = b?.tagName === 'BUTTON'; if (lock) { if (b.dataset.busy) return; b.dataset.busy = '1'; } try { return await fn(e); } catch (x) { if (x.message !== 'cancel') toast(x.message, { error: true }); } finally { if (lock) delete b.dataset.busy; } };
-export async function undo() { const r = await api('/undo', { method: 'POST' }); S.undo = r.undo; toast(`Undid: ${r.label.toLowerCase()}`); return r; }
+export async function undo() { const r = await api('/undo', { method: 'POST' }); S.undo = r.undo; S.streak = await api('/streak'); dispatchEvent(new Event('streak-changed')); toast(`Undid: ${r.label.toLowerCase()}`); return r; }
 export const undoToast = (msg, after) => toast(msg, { action: ['Undo', act(async () => { await undo(); after?.(); })] });
 
 /** `guard` is asked before the window is put away by the X, Escape, Back or a click outside. */
