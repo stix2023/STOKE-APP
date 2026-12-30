@@ -6,7 +6,7 @@ export async function pushState() {
 }
 const device = () => { const u = navigator.userAgent; const os = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : /Linux/.test(u) ? 'Linux' : 'Device'; const b = /Edg\//.test(u) ? 'Edge' : /Firefox\//.test(u) ? 'Firefox' : /Chrome\//.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : 'Browser'; return `${b} on ${os}`; };
 const keyBytes = (k) => Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-async function enablePhone() { let s = await api('/phone/notify', { body: { on: true } }); for (let i = 0; i < 60 && !s.on; i++) { await new Promise((r) => setTimeout(r, 500)); s = await api('/phone'); } if (!s.on) throw new Error('Notifications are off for Stoke. Allow them in your phone’s Settings, under Apps, Stoke, Notifications.'); }
+async function enablePhone() { let s = await api('/phone/notify', { body: { on: true } }); for (let i = 0; i < 240 && !s.on; i++) { await new Promise((r) => setTimeout(r, 500)); s = await api('/phone'); } if (!s.on) throw new Error('Notifications are off for Stoke. Allow them in your phone’s Settings, under Apps, Stoke, Notifications.'); }
 export async function enablePush() {
   if (APP) return enablePhone();
   if (await Notification.requestPermission() !== 'granted') throw new Error('Notifications weren’t allowed, so reminders stay off. You can allow them in your browser’s settings for this site.'); const reg = await navigator.serviceWorker.ready; const { key } = await api('/push'); const opt = { userVisibleOnly: true, applicationServerKey: keyBytes(key) }; let sub;
