@@ -24,7 +24,7 @@ export function companion() {
     ask: () => { if (Date.now() < until) return; if (turn++ % 3 === 0) set('hope', say(buddyId(), 'ask', turn), 4500); },
     back: (n) => { if (Date.now() < until) { clearTimeout(timer); } set('hope', say(buddyId(), 'repeat', turn++, { n }), 5000); },
     later: () => set('think', 'We’ll come back to that one.', 2200),
-    react: (rating) => { const kind = { 1: 'again', 2: 'hard', 3: 'good', 4: 'easy' }[rating]; set({ 1: 'hope', 2: 'proud', 3: 'cheer', 4: 'party' }[rating], say(buddyId(), kind, turn++), rating === 4 ? 2800 : 2100); if (rating === 3) burst(who, 9); if (rating === 4) { burst(who, 14); burst(document.body, 44, ['dot', 'bar', 'star']); } } };
+    react: (rating) => { const kind = { 1: 'again', 2: 'hard', 3: 'good', 4: 'easy' }[rating]; set({ 1: 'hope', 2: 'proud', 3: 'cheer', 4: 'party' }[rating], say(buddyId(), kind, turn++), rating === 4 ? 2800 : 2100); if (rating > 2) burst(who, 12); /* the same for Good and Easy, so nobody picks Easy for the show */ } };
 }
 const PARTY = { cinder: ['spark', 60], blaze: ['star', 34], ember: ['heart', 34], ash: ['ring', 14], flint: ['bolt', 40], fiamma: ['rose', 34] };
 /** Only ever seen after sharing the app: each buddy has their own number. */
