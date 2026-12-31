@@ -45,7 +45,10 @@ export function prompt(title, { label, value = '', yes = 'Save', hint, list } = 
 export function menu(btn, items) {
   document.querySelector('.menu')?.remove(); const m = h('div.menu', { role: 'menu', popover: 'auto' }); const host = btn.closest('dialog') || document.body;
   for (const it of items) { if (!it) continue; if (it === '-') { m.append(h('hr')); continue; } if (it instanceof Node) { m.append(it); continue; } const [label, fn, o = {}] = it; m.append(h('button', { role: 'menuitem', class: o.danger ? 'danger' : '', onclick: act(async () => { m.hidePopover(); await fn(); }) }, h('span', {}, label), o.key && h('kbd', {}, o.key))); }
-  host.append(m); m.addEventListener('toggle', (e) => { if (e.newState === 'closed') m.remove(); }); m.showPopover(); const r = btn.getBoundingClientRect(); const w = m.offsetWidth, ht = m.offsetHeight; m.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.right - w))}px`; m.style.top = `${r.bottom + ht + 8 > innerHeight ? Math.max(8, r.top - ht - 4) : r.bottom + 4}px`; m.querySelector('button')?.focus();
+  host.append(m); m.addEventListener('toggle', (e) => { if (e.newState === 'closed') m.remove(); });
+  if (m.showPopover) m.showPopover(); else { // phones with an older built-in browser
+    const off = (e) => { if (e.type === 'keydown' ? e.key !== 'Escape' : m.contains(e.target)) return; m.hidePopover(); }; m.removeAttribute('popover'); m.classList.add('plain'); m.hidePopover = () => { m.remove(); for (const t of ['pointerdown', 'keydown']) removeEventListener(t, off, true); }; for (const t of ['pointerdown', 'keydown']) addEventListener(t, off, true);
+  } const r = btn.getBoundingClientRect(); const w = m.offsetWidth, ht = m.offsetHeight; m.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.right - w))}px`; m.style.top = `${r.bottom + ht + 8 > innerHeight ? Math.max(8, r.top - ht - 4) : r.bottom + 4}px`; m.querySelector('button')?.focus();
   m.addEventListener('keydown', (e) => { const b = [...m.querySelectorAll('button')]; const i = b.indexOf(document.activeElement); if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); b[(i + (e.key === 'ArrowDown' ? 1 : -1) + b.length) % b.length].focus(); } e.stopPropagation(); });
 }
 export const plural = (n, w, p = `${w}s`) => `${n.toLocaleString()} ${n === 1 ? w : p}`;
