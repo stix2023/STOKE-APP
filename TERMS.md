@@ -1,6 +1,6 @@
 # Stoke terms of service
 
-Last updated: 30 December 2026
+Last updated: 31 December 2026
 
 These terms are an agreement between you and the maker of Stoke. By using Stoke, you agree to them. If you don't agree, please don't use it.
 
@@ -15,6 +15,8 @@ What you add to Stoke stays yours. You're responsible for it, so only add or sha
 ## Bringing cards from other apps
 
 You can import flashcards from Anki, from text files and from NotebookLM (now called Gemini Notebook). Stoke isn't connected to those services. You choose a file, and Stoke reads it on your device. Follow the other service's terms, and only import material you're allowed to use.
+
+The same goes for text and pictures you send to Stoke from other apps: only add what you have the right to use.
 
 ## Use it fairly
 

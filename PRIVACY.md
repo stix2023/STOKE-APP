@@ -1,6 +1,6 @@
 # Stoke privacy policy
 
-Last updated: 30 December 2026
+Last updated: 31 December 2026
 
 Stoke is a flashcard app. It has no accounts of its own, no adverts and no tracking. The people who make Stoke don't receive your cards, files or study history.
 
@@ -9,6 +9,8 @@ Stoke is a flashcard app. It has no accounts of its own, no adverts and no track
 Your cards, files, study history and settings are stored on your own device, or on the computer where you run Stoke.
 
 ## Importing flashcards
+
+On Android, you can send highlighted text, or share text or a picture, from another app to Stoke. Stoke gets only what you send, keeps it on your device, and doesn't look at anything else in that app.
 
 When you import a file from Anki, NotebookLM or anywhere else, Stoke reads it on your device. It doesn't sign in to those services or send the file anywhere.
 

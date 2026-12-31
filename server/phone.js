@@ -9,10 +9,13 @@ import * as D from './db.js';
 import * as P from './notify.js';
 import * as T from './timer.js';
 import * as L from './link.js';
-import { clock } from './time.js';
+import { clock, dayStart, localHM, parseHM, studyDay } from './time.js';
 import { timeline } from './widget.js';
 import * as A from './anki.js';
 import * as U from './usage.js';
+import { deckUpcoming, deckNow, isQuiet } from './deckreminders.js';
+import { takeClip } from './clip.js';
+import { deckTree, totals, streakInfo } from './queue.js';
 import { keepCopy, copyState, useCopies } from './phonecopy.js';
 
 export const token = process.env.STOKE_APP || ''; delete process.env.STOKE_APP;
@@ -26,9 +29,20 @@ export const state = () => ({ on: notifying(), allowed: phone.allowed, backup: c
 let restored = false; export const cameBack = () => { restored = true; };
 export function choose(on) { D.setRaw('phonenotify', !!on); if (on && !phone.allowed) say({ ask: 'notifications' }); alarms(); return state(); }
 
+/** The buttons on a reminder that puts it off: an hour, or this evening. Never into quiet hours. */
+export function snoozes(at) {
+  const s = D.settings(); const z = D.tz(); const m = localHM(at, z); const out = []; if (!isQuiet((m + 60) % 1440, s)) out.push({ text: 'In 1 hour', mins: 60 });
+  let eve = 1200; const q = parseHM(s.quietFrom); if (s.quietFrom !== s.quietTo && isQuiet(eve, s)) eve = q - 15; if (eve > 720 && eve - m >= 90 && !isQuiet(eve, s)) out.push({ text: 'Tonight', at: dayStart(studyDay(at, z, 0), z, 0) + eve * 60000 }); return out;
+}
+/** A snoozed reminder's time has come: say what's true now, or nothing. */
+export async function again(key) {
+  const kind = key.split(':')[1] || ''; const now = localHM(clock.now(), D.tz()); if (U.inApp() || !wanted() || isQuiet(now)) return { show: null }; await P.before.remind(); alarms(); let n;
+  if (kind.startsWith('deck-')) n = deckNow(Number(kind.slice(5))); else { const s = D.settings(); const hm = `${String(Math.floor(now / 60)).padStart(2, '0')}:${String(now % 60).padStart(2, '0')}`; const c = totals(deckTree()); const r = P.dueReminder({ minute: now, rollover: s.rollover, settings: { ...s, reminderOn: kind !== 'warn', warnOn: kind === 'warn', reminderTime: hm, warnTime: hm }, streak: streakInfo(), sent: new Set(), waiting: c.new + c.learn + c.review }); n = r && { title: r.title, body: r.body, tag: 'streak', url: '/' }; }
+  return { show: n ? { key, ...n, later: snoozes(clock.now()) } : null };
+}
 /** What Android should show later if nothing else happens. */
 export function planned() {
-  if (!wanted()) return []; const s = D.settings(); const out = P.upcoming(32, { reminderOn: s.reminderOn, warnOn: s.warnOn }).map((x) => ({ ...x, tag: 'streak', url: '/' }));
+  if (!wanted()) return []; const s = D.settings(); const out = P.upcoming(32, { reminderOn: s.reminderOn, warnOn: s.warnOn }).map((x) => ({ ...x, tag: 'streak', url: '/' })).concat(deckUpcoming()).map((x) => ({ ...x, later: snoozes(x.at) }));
   const t = T.view(); if (t.running && s.focusNotify) { const at = clock.now() + t.left; out.push({ key: `focus:${Math.round(at / 5000)}`, at, tag: 'focus', url: '/#/focus', ...(t.phase === 'focus' ? { title: 'Focus session done', body: 'Time for a break.' } : { title: 'Break’s over', body: 'Ready for the next session?' }) }); }
   return out.sort((a, b) => a.at - b.at);
 }
@@ -74,7 +88,8 @@ export function routes(app) {
   app.post('/api/phone/share', express.raw({ type: () => true, limit: '10mb' }), (req, res) => { if (!Buffer.isBuffer(req.body) || req.body.readUInt32BE(0) !== 0x89504e47) return res.status(400).json({ error: 'That isn’t a picture' }); fs.writeFileSync(card(), req.body); res.json({ ok: true }); });
   app.post('/api/phone/share/send', (req, res) => { say({ share: String(req.body.text || '').slice(0, 300) }); res.json({ ok: true }); });
   app.get('/api/phone/share/:name', (req, res) => { if (!fs.existsSync(card())) return res.status(404).json({ error: 'Make the card again' }); res.attachment(/^[\w-]+\.png$/.test(req.params.name) ? req.params.name : 'streak.png'); res.send(fs.readFileSync(card())); });
-  app.get('/api/phone/due', async (req, res) => res.json(await due(String(req.query.key || ''))));
+  app.get('/api/phone/due', async (req, res) => res.json(await (req.query.snoozed ? again : due)(String(req.query.key || ''))));
+  app.post('/api/phone/clip', (req, res) => res.json(takeClip()));
 }
 export function heard(line) {
   let m; try { m = JSON.parse(line); } catch { return; } if (typeof m.allowed === 'boolean') { phone.allowed = m.allowed; soon(); }

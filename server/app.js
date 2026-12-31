@@ -22,6 +22,7 @@ import { quests } from './quests.js';
 import * as U from './usage.js';
 import { facts } from './facts.js';
 import { awards, score, note } from './awards.js';
+import { reminderOf, setReminder } from './deckreminders.js';
 import { forecast } from './forecast.js';
 import { BUDDIES } from '../public/js/buddies.js';
 import * as G from './gdrive.js';
@@ -91,7 +92,7 @@ export function createApp() {
   app.get('/api/home', (req, res) => {
     D.tx(() => Q.letGo()); // a mistakes session that was closed halfway, or undone after it ended, mustn't hold on to cards
     const t = Q.deckTree();
-    res.json({ decks: t.decks.filter((d) => !N.spareDeck(d, t.decks)).map((d) => ({ id: d.id, name: d.name, preset: d.preset, filtered: d.filtered, description: d.description, look: d.look && JSON.parse(d.look), plan: d.plan || null, parent: d.parent?.id ?? null, total: d.counts.total, new: d.counts.new, learn: d.counts.learn, review: d.counts.review })), streak: Q.streakInfo(), settings: D.settings(), undo: D.undoLabel(), quests: quests(), mistakes: Q.mistakes().length, usual: U.usual(), score: score() });
+    res.json({ decks: t.decks.filter((d) => !N.spareDeck(d, t.decks)).map((d) => ({ id: d.id, name: d.name, preset: d.preset, filtered: d.filtered, description: d.description, look: d.look && JSON.parse(d.look), plan: d.plan || null, remind: reminderOf(d.id), parent: d.parent?.id ?? null, total: d.counts.total, new: d.counts.new, learn: d.counts.learn, review: d.counts.review })), streak: Q.streakInfo(), settings: D.settings(), undo: D.undoLabel(), quests: quests(), mistakes: Q.mistakes().length, usual: U.usual(), score: score() });
   });
   app.get('/api/facts', (req, res) => res.json(facts()));
   app.post('/api/here', (req, res) => { U.seen(req.body.on !== false); res.json({ ok: true }); });
@@ -108,6 +109,7 @@ export function createApp() {
   app.post('/api/mistakes', (req, res) => res.json(Q.studyMistakes()));
   app.post('/api/mistakes/leave', (req, res) => { D.tx(() => Q.letGo()); res.json({ ok: true }); });
   app.put('/api/decks/:id/exam', (req, res) => { if (!get('SELECT 1 x FROM decks WHERE id=? AND filtered IS NULL', +req.params.id)) throw bad('That deck no longer exists', 404); E.setExam(+req.params.id, req.body.date || null); res.json({ ok: true }); });
+  app.put('/api/decks/:id/reminder', (req, res) => res.json({ remind: setReminder(+req.params.id, req.body.days ? req.body : null) }));
   app.get('/api/recap/:period', (req, res) => res.json(recap(req.params.period, Number(req.query.back) || 0)));
   app.post('/api/goal/lock', (req, res) => { Q.lockGoal(Number(req.body.days)); res.json(Q.streakInfo()); });
   app.get('/api/study/:did', (req, res) => res.json({ ...Q.next(+req.params.did, Number(req.query.card) || null, skips(String(req.query.skip || '').split(','))), undo: D.undoLabel() }));

@@ -12,6 +12,7 @@ export const before = { remind: async () => {} };
 /** Set when the Android app runs this server: it shows notifications itself. */
 export const local = { show: null };
 import { streakInfo, deckTree, totals } from './queue.js';
+import { deckUpcoming } from './deckreminders.js';
 
 export const sender = { send: (sub, body, opts) => webpush.sendNotification(sub, body, opts) };
 export function vapid() { let v = getRaw('vapid'); if (!v) { v = webpush.generateVAPIDKeys(); setRaw('vapid', v); } return v; }
@@ -67,6 +68,7 @@ export async function tick() {
   if (justHere()) return null; // never while they're here, or the moment they leave
   if (busy || !settings().tz || !get('SELECT 1 x FROM push_subs')) return null; busy = true;
   try {
+    const old = (x) => { const [d, k] = x.key.split(':'); return !!get('SELECT 1 x FROM notif_log WHERE day=? AND kind=?', +d, k); }; const ripe = () => deckUpcoming(1).filter((x) => x.at <= clock.now() && !old(x)); if (ripe().length) { await before.remind(); for (const x of ripe()) { const r = await push({ title: x.title, body: x.body, tag: x.tag, url: x.url }); if (r.sent) { const [d, k] = x.key.split(':'); mark(+d, k); } } }
     const check = () => { const s = { ...settings(), reminderTime: remindAt() }; const sent = new Set(all('SELECT kind FROM notif_log WHERE day=?', today()).map((r) => r.kind)); const c = totals(deckTree()); return dueReminder({ minute: localHM(clock.now(), tz()), rollover: s.rollover, settings: s, streak: streakInfo(), sent, waiting: c.new + c.learn + c.review }); };
     let n = check(); if (n) { await before.remind(); n = check(); } const t = today();
     if (!n) return null; const r = await push({ title: n.title, body: n.body, tag: 'streak', url: '/' }); if (r.sent) mark(t, n.kind); return { ...n, ...r };

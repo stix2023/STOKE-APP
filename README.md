@@ -22,6 +22,10 @@ Open http://localhost:3000. The first start prints a password; you can change it
 - Stats has a daily, weekly and monthly review with the most repeated card.
 - One Import button takes Anki packages, NotebookLM and spreadsheet CSVs, text files and Stoke backups. One Export button makes an Anki deck, a text file or a full backup.
 - Reminders move to the time you usually study, and wait while Stoke is open.
+- On Android, highlight text in any app and choose Add to Stoke, or share text or a picture to it. It lands on the back of a new card.
+- Reminders on Android can be put off for an hour or until the evening.
+- A deck can have its own reminder on chosen days (its menu, Remind me). It stays on the device where it was set.
+- Card text size can be set per device, from 80% to 200%.
 - Match pairs is a quick game made from the cards. Like a quiz, it counts for the day but never changes the schedule.
 - A streak that has just ended can be won back with twice the daily goal in one day, within two days, once every 30 days.
 - XP, levels and badges are worked out from the study history (`server/awards.js`).

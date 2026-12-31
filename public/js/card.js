@@ -2,7 +2,7 @@
 import DOMPurify from '/vendor/dompurify/purify.es.mjs';
 import renderMath from '/vendor/katex/contrib/auto-render.mjs';
 import { h, api, icon, toast, APP } from './lib.js';
-import { tint, inkOn } from './colors.js';
+import { tint, inkOn } from './colors.js'; import { size } from './cardsize.js';
 
 const remote = (s) => /^(https?:|data:|blob:|\/)/i.test(s);
 const dec = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
@@ -55,6 +55,7 @@ export function compare(typed, want) {
 /** @returns {el, sounds(), input} */
 export function drawCard(view, side, { typed = '', onEnter } = {}) {
   const host = h('div.card-host'); const root = host.attachShadow({ mode: 'open' }); const dark = isDark(); const wrap = h('div.wrap', { class: dark ? 'nightMode night_mode' : '' }); const card = h('div.card', { class: `card${(view.ord ?? 0) + 1}${dark ? ' nightMode night_mode' : ''}` });
+  if (size() !== 100) card.style.setProperty('zoom', `${size()}%`);
   card.append(purifier.sanitize(view[side], { ...OPT, RETURN_DOM_FRAGMENT: true })); const css = document.createElement('style'); css.textContent = BASE; const own = document.createElement('style'); own.textContent = cleanCss(view.css || ''); wrap.append(card); root.append(h('link', { rel: 'stylesheet', href: '/vendor/katex/katex.min.css' }), css, own, wrap);
   if (view.color) { tint(host, view.color); card.style.setProperty('background', view.color, 'important'); card.style.setProperty('color', inkOn(view.color), 'important'); }
   let input = null; const slot = card.querySelector('[data-type-answer]');
