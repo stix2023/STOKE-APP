@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS revlog(id INTEGER PRIMARY KEY, cid INTEGER NOT NULL, 
   prev INTEGER NOT NULL, kind INTEGER NOT NULL, ivl INTEGER NOT NULL, last_ivl INTEGER NOT NULL, stability REAL, difficulty REAL,
   time_ms INTEGER NOT NULL, day INTEGER NOT NULL, imported INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS streak_days(day INTEGER PRIMARY KEY);
+-- Missed days that were won back by studying extra.
+CREATE TABLE IF NOT EXISTS streak_repairs(day INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS focus(id INTEGER PRIMARY KEY, did INTEGER, ms INTEGER NOT NULL, planned INTEGER NOT NULL, segs TEXT NOT NULL,
   completed INTEGER NOT NULL, day INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS docs(id INTEGER PRIMARY KEY, name TEXT NOT NULL, pages INTEGER NOT NULL, chars INTEGER NOT NULL, file TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, added INTEGER NOT NULL);
@@ -39,11 +41,11 @@ CREATE INDEX IF NOT EXISTS ix_notes_first ON notes(first);
 CREATE INDEX IF NOT EXISTS ix_rev_cid ON revlog(cid);
 CREATE INDEX IF NOT EXISTS ix_rev_day ON revlog(day);
 `;
-const UNDO_TABLES = ['presets', 'decks', 'notetypes', 'notes', 'cards', 'revlog', 'streak_days', 'focus', 'docs'];
+const UNDO_TABLES = ['presets', 'decks', 'notetypes', 'notes', 'cards', 'revlog', 'streak_days', 'streak_repairs', 'focus', 'docs'];
 
 export const DEFAULT_PRESET = {
   newPerDay: 20, reviewsPerDay: 200, learnSteps: '1m 10m', relearnSteps: '10m',
-  retention: 0.9, maxInterval: 36500, params: [], leechThreshold: 8, leechAction: 'suspend',
+  retention: 0.9, maxInterval: 36500, spacing: 'auto', gaps: '1 3 7 14 30', params: [], leechThreshold: 8, leechAction: 'suspend',
   buryNew: false, buryReview: false, newOrder: 'position', newMix: 'mix', reviewOrder: 'due',
   autoplay: true, showTimer: false, maxAnswerSecs: 60,
 };
@@ -51,7 +53,7 @@ export const DEFAULT_SETTINGS = {
   tz: null, rollover: 4, learnAhead: 20, goal: 1, theme: 'auto',
   reminderOn: true, reminderTime: '18:00', warnOn: true, warnTime: '21:00', celebrateOn: true,
   quietFrom: '22:30', quietTo: '07:00', tone: 'playful', emailReminder: true, emailWarn: true,
-  focusMin: 25, breakMin: 5, longMin: 15, longEvery: 4, autoBreak: true, autoFocus: false, focusSound: true, focusNotify: true, swipeLeft: 'again', swipeRight: 'good', swipeUp: 'none', swipeDown: 'none', swipeFront: 'none', goalAny: true, goalLock: 0, easyDays: [0, 0, 0, 0, 0, 0, 0], questsOn: true, smartTime: true, factsOn: true, factsAi: true, buddy: 'cinder', buddyOn: true, toured: false, swipe: true, haptics: true, welcomed: false,
+  focusMin: 25, breakMin: 5, longMin: 15, longEvery: 4, autoBreak: true, autoFocus: false, focusSound: true, focusNotify: true, swipeLeft: 'again', swipeRight: 'good', swipeUp: 'none', swipeDown: 'none', swipeFront: 'none', goalAny: true, goalLock: 0, easyDays: [0, 0, 0, 0, 0, 0, 0], questsOn: true, xpOn: true, smartTime: true, factsOn: true, factsAi: true, buddy: 'cinder', buddyOn: true, toured: false, swipe: true, haptics: true, welcomed: false,
 };
 
 function stmt(sql) {
@@ -123,7 +125,7 @@ function setupUndo() {
   }
 }
 /* ---- Change tracking for sync ---- */
-export const SYNC_TABLES = { presets: 'id', decks: 'id', notetypes: 'id', notes: 'id', cards: 'id', revlog: 'id', streak_days: 'day', focus: 'id', docs: 'id' };
+export const SYNC_TABLES = { presets: 'id', decks: 'id', notetypes: 'id', notes: 'id', cards: 'id', revlog: 'id', streak_days: 'day', streak_repairs: 'day', focus: 'id', docs: 'id' };
 function setupSync() {
   db.exec("CREATE TEMP TABLE sync_on(v INTEGER); INSERT INTO sync_on VALUES(1); INSERT OR IGNORE INTO sync_meta VALUES('dirty',1);");
   const on = '(SELECT v FROM sync_on)=1'; const dirty = "UPDATE sync_meta SET v=1 WHERE k='dirty' AND v<>1;"; const log = (t, id, del) => `INSERT INTO sync_log(tbl,id,at,del) VALUES('${t}',${id},now_ms(),${del}) ON CONFLICT(tbl,id) DO UPDATE SET at=excluded.at,del=excluded.del;`;

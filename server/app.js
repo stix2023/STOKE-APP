@@ -21,10 +21,12 @@ import * as E from './planner.js';
 import { quests } from './quests.js';
 import * as U from './usage.js';
 import { facts } from './facts.js';
+import { awards, score, note } from './awards.js';
+import { forecast } from './forecast.js';
 import { BUDDIES } from '../public/js/buddies.js';
 import * as G from './gdrive.js';
 import { findCards } from './search.js';
-import { parseSteps } from './sched.js';
+import { parseSteps, parseGaps } from './sched.js';
 import { renderCard } from './render.js';
 import { validTz, dayToISO } from './time.js';
 
@@ -89,7 +91,7 @@ export function createApp() {
   app.get('/api/home', (req, res) => {
     D.tx(() => Q.letGo()); // a mistakes session that was closed halfway, or undone after it ended, mustn't hold on to cards
     const t = Q.deckTree();
-    res.json({ decks: t.decks.filter((d) => !N.spareDeck(d, t.decks)).map((d) => ({ id: d.id, name: d.name, preset: d.preset, filtered: d.filtered, description: d.description, look: d.look && JSON.parse(d.look), plan: d.plan || null, parent: d.parent?.id ?? null, total: d.counts.total, new: d.counts.new, learn: d.counts.learn, review: d.counts.review })), streak: Q.streakInfo(), settings: D.settings(), undo: D.undoLabel(), quests: quests(), mistakes: Q.mistakes().length, usual: U.usual() });
+    res.json({ decks: t.decks.filter((d) => !N.spareDeck(d, t.decks)).map((d) => ({ id: d.id, name: d.name, preset: d.preset, filtered: d.filtered, description: d.description, look: d.look && JSON.parse(d.look), plan: d.plan || null, parent: d.parent?.id ?? null, total: d.counts.total, new: d.counts.new, learn: d.counts.learn, review: d.counts.review })), streak: Q.streakInfo(), settings: D.settings(), undo: D.undoLabel(), quests: quests(), mistakes: Q.mistakes().length, usual: U.usual(), score: score() });
   });
   app.get('/api/facts', (req, res) => res.json(facts()));
   app.post('/api/here', (req, res) => { U.seen(req.body.on !== false); res.json({ ok: true }); });
@@ -100,6 +102,9 @@ export function createApp() {
   const skips = (l) => (Array.isArray(l) ? l : []).map(Number).filter((n) => Number.isSafeInteger(n) && n > 0).slice(0, 500);
   app.post('/api/quiz', (req, res) => res.json(Z.make(Number(req.body.did) || null, req.body)));
   app.post('/api/quiz/answer', (req, res) => { const r = Z.answer(Number(req.body.cid), !!req.body.right, req.body.ms); if (r.streak) { P.celebrate(r.streak).catch((e) => console.error('Push failed:', e.message)); L.soon(0); } res.json(r); });
+  app.post('/api/match', (req, res) => res.json(Z.pairs(Number(req.body.did) || null)));
+  app.get('/api/awards', (req, res) => res.json(awards()));
+  app.post('/api/awards/:id', (req, res) => { note(req.params.id); res.json({ ok: true }); });
   app.post('/api/mistakes', (req, res) => res.json(Q.studyMistakes()));
   app.post('/api/mistakes/leave', (req, res) => { D.tx(() => Q.letGo()); res.json({ ok: true }); });
   app.put('/api/decks/:id/exam', (req, res) => { if (!get('SELECT 1 x FROM decks WHERE id=? AND filtered IS NULL', +req.params.id)) throw bad('That deck no longer exists', 404); E.setExam(+req.params.id, req.body.date || null); res.json({ ok: true }); });
@@ -121,7 +126,7 @@ export function createApp() {
   app.post('/api/decks/:id/unbury', (req, res) => { const l = N.inList(N.subtree(+req.params.id).map((d) => d.id)); undoable('Unbury', () => run(`UPDATE cards SET buried=-1 WHERE did IN (${l})`)); res.json({ ok: true }); });
   app.get('/api/presets', (req, res) => res.json(all('SELECT id FROM presets ORDER BY name').map((r) => ({ ...Q.preset(r.id), decks: get('SELECT count(*) c FROM decks WHERE preset=? AND filtered IS NULL', r.id).c }))));
   const cleanCfg = (c) => {
-    const o = { ...D.DEFAULT_PRESET }; for (const k of Object.keys(o)) if (c[k] !== undefined) o[k] = c[k]; parseSteps(o.learnSteps); parseSteps(o.relearnSteps);
+    const o = { ...D.DEFAULT_PRESET }; for (const k of Object.keys(o)) if (c[k] !== undefined) o[k] = c[k]; parseSteps(o.learnSteps); parseSteps(o.relearnSteps); if (!['auto', 'gaps'].includes(o.spacing)) throw bad('Unknown way of spacing cards'); if (o.spacing === 'gaps') o.gaps = parseGaps(o.gaps).join(' ');
     const n = (k, a, b, l) => { o[k] = Number(o[k]); if (!(o[k] >= a && o[k] <= b)) throw bad(`${l} must be between ${a} and ${b}`); };
     n('newPerDay', 0, 9999, 'New cards per day'); n('reviewsPerDay', 0, 9999, 'Reviews per day'); n('retention', 0.7, 0.99, 'Target recall'); n('maxInterval', 1, 36500, 'Longest interval'); n('leechThreshold', 0, 99, 'Leech threshold'); n('maxAnswerSecs', 5, 7200, 'Longest answer time');
     for (const k of ['newPerDay', 'reviewsPerDay', 'maxInterval', 'leechThreshold']) o[k] = Math.round(o[k]);
@@ -130,6 +135,8 @@ export function createApp() {
   app.post('/api/presets', (req, res) => { const id = D.newId('presets'); undoable('Add preset', () => run('INSERT INTO presets VALUES(?,?,?)', id, String(req.body.name || 'New preset'), JSON.stringify(cleanCfg(req.body.config || {})))); res.json({ id }); });
   app.put('/api/presets/:id', (req, res) => { const id = +req.params.id; const old = Q.preset(id); if (old.id !== id) throw bad('That preset no longer exists', 404); const cfg = cleanCfg(req.body.config); undoable('Edit deck options', () => { run('UPDATE presets SET name=?,config=? WHERE id=?', String(req.body.name || old.name), JSON.stringify(cfg), id); if (JSON.stringify(cfg.params) !== JSON.stringify(old.config.params)) S.recomputeMemory(id); }); res.json({ ok: true }); });
   app.delete('/api/presets/:id', (req, res) => { const id = +req.params.id; if (id === 1) throw bad('The default preset can’t be deleted'); undoable('Delete preset', () => { run('UPDATE decks SET preset=1 WHERE preset=?', id); run('DELETE FROM presets WHERE id=?', id); }); res.json({ ok: true }); });
+  // What unsaved options would mean, next to how things are now. `deck` may be about to join this preset.
+  app.post('/api/presets/:id/forecast', (req, res) => { const id = +req.params.id; const deck = Number(req.body.deck) || null; const cfg = cleanCfg(req.body.config || {}); const ids = new Set(all('SELECT id FROM decks WHERE preset=? AND filtered IS NULL', id).map((r) => r.id)); if (deck) for (const d of req.body.withChildren ? N.subtree(deck) : [get('SELECT id FROM decks WHERE id=?', deck)]) if (d) ids.add(d.id); const by = new Map(); for (const d of ids) { const p = get('SELECT preset p FROM decks WHERE id=?', d).p; if (!by.has(p)) by.set(p, []); by.get(p).push(d); } const was = [...by].map(([p, l]) => forecast(l, Q.preset(p).config)); const sum = (k) => was.reduce((n, x) => n + x[k], 0); res.json({ now: { perDay: sum('perDay'), minutes: sum('minutes') }, next: forecast([...ids], cfg) }); });
   app.post('/api/presets/:id/optimize', async (req, res) => res.json(await S.optimize(+req.params.id)));
 
   /* ---- Notes and cards ---- */
@@ -174,7 +181,7 @@ export function createApp() {
     if (!Object.hasOwn(BUDDIES, String(o.buddy))) throw bad('Unknown study buddy'); for (const k of ['swipeLeft', 'swipeRight', 'swipeUp', 'swipeDown']) if (!['again', 'hard', 'good', 'easy', 'skip', 'question', 'none'].includes(o[k])) throw bad('Unknown swipe'); if (!['none', 'answer', 'skip'].includes(o.swipeFront)) throw bad('Unknown swipe');
     const until = Q.goalLocked(); if (until && (Number(o.goal) !== cur.goal || !!o.goalAny !== cur.goalAny)) throw bad(`You locked your daily goal until ${new Date(until).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: cur.tz || 'UTC' })}`);
     if (!validTz(o.tz)) throw bad('Unknown time zone'); for (const k of ['reminderTime', 'warnTime', 'quietFrom', 'quietTo']) if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(o[k])) throw bad('Enter times like 18:00');
-    const int = (k, a, b, l) => { o[k] = Math.round(Number(o[k])); if (!(o[k] >= a && o[k] <= b)) throw bad(`${l} must be between ${a} and ${b}`); }; int('goal', 1, 999, 'Daily goal'); int('rollover', 0, 12, 'Start of day'); int('learnAhead', 0, 720, 'Learn-ahead minutes'); int('focusMin', 1, 180, 'Focus minutes'); int('breakMin', 1, 60, 'Short break minutes'); int('longMin', 1, 120, 'Long break minutes'); int('longEvery', 1, 12, 'Sessions before a long break'); if (!['auto', 'light', 'dark'].includes(o.theme)) throw bad('Unknown theme'); if (!['playful', 'gentle'].includes(o.tone)) throw bad('Unknown reminder style'); for (const k of ['reminderOn', 'warnOn', 'emailReminder', 'emailWarn', 'swipe', 'haptics', 'welcomed', 'goalAny', 'buddyOn', 'toured', 'questsOn', 'smartTime', 'factsOn', 'factsAi', 'celebrateOn']) o[k] = !!o[k];
+    const int = (k, a, b, l) => { o[k] = Math.round(Number(o[k])); if (!(o[k] >= a && o[k] <= b)) throw bad(`${l} must be between ${a} and ${b}`); }; int('goal', 1, 999, 'Daily goal'); int('rollover', 0, 12, 'Start of day'); int('learnAhead', 0, 720, 'Learn-ahead minutes'); int('focusMin', 1, 180, 'Focus minutes'); int('breakMin', 1, 60, 'Short break minutes'); int('longMin', 1, 120, 'Long break minutes'); int('longEvery', 1, 12, 'Sessions before a long break'); if (!['auto', 'light', 'dark'].includes(o.theme)) throw bad('Unknown theme'); if (!['playful', 'gentle'].includes(o.tone)) throw bad('Unknown reminder style'); for (const k of ['reminderOn', 'warnOn', 'emailReminder', 'emailWarn', 'swipe', 'haptics', 'welcomed', 'goalAny', 'buddyOn', 'toured', 'questsOn', 'xpOn', 'smartTime', 'factsOn', 'factsAi', 'celebrateOn']) o[k] = !!o[k];
     D.tx(() => { D.setRaw('app', o); Q.updateToday(); }); if (String(cur.easyDays) !== String(o.easyDays)) E.spread(); res.json(D.settings());
   });
   app.post('/api/password', (req, res) => { if (process.env.APP_PASSWORD) throw bad('The password is set by the server’s APP_PASSWORD setting, so change it there'); if (!checkPassword(req.body.current ?? '', D.getRaw('password'))) throw bad('Your current password isn’t right'); if (String(req.body.next || '').length < 8) throw bad('Use at least 8 characters'); D.setRaw('password', hashPassword(req.body.next)); run('DELETE FROM sessions'); signIn(req, res); res.json({ ok: true }); });

@@ -22,6 +22,10 @@ Open http://localhost:3000. The first start prints a password; you can change it
 - Stats has a daily, weekly and monthly review with the most repeated card.
 - One Import button takes Anki packages, NotebookLM and spreadsheet CSVs, text files and Stoke backups. One Export button makes an Anki deck, a text file or a full backup.
 - Reminders move to the time you usually study, and wait while Stoke is open.
+- Match pairs is a quick game made from the cards. Like a quiz, it counts for the day but never changes the schedule.
+- A streak that has just ended can be won back with twice the daily goal in one day, within two days, once every 30 days.
+- XP, levels and badges are worked out from the study history (`server/awards.js`).
+- A deck's options can use your own fixed gaps instead of FSRS, and show the daily load to expect before you save.
 - Your study buddy brings up facts from your own cards on the home page.
 - Quick quiz makes multiple choice, true or false and fill-in-the-blank questions from the cards. Answers count for the day but never change the schedule.
 - A deck can have an exam date. New cards are paced to finish two days before it, and every card comes back once in the last week.
@@ -79,7 +83,7 @@ Each new card shows the passage it came from, and cards that don't match your no
 
 ## Differences from Anki
 
-Not included: add-ons, syncing with AnkiWeb or Anki's apps (Stoke's own sync is separate), JavaScript inside card templates, LaTeX that needs a TeX install (maths in `\( \)` works), and importing Anki's deck option presets. Scheduling uses FSRS only.
+Not included: add-ons, syncing with AnkiWeb or Anki's apps (Stoke's own sync is separate), JavaScript inside card templates, LaTeX that needs a TeX install (maths in `\( \)` works), and importing Anki's deck option presets. Scheduling uses FSRS or your own fixed gaps.
 
 ## Data and tests
 

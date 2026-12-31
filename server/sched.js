@@ -20,6 +20,11 @@ export function parseSteps(s) {
     return Math.round(+m[1] * { s: 1, m: 60, h: 3600, d: 86400, '': 60 }[m[2]]);
   });
 }
+/** A person's own list of days between reviews, like "1 3 7 14 30". */
+export function parseGaps(s) {
+  const l = String(s || '').trim().split(/[\s,]+/).filter(Boolean).map((x) => { const m = /^(\d{1,4})d?$/.exec(x); if (!m || !+m[1] || +m[1] > 3650) throw Object.assign(new Error(`“${x}” isn’t a number of days. Use a list like 1 3 7 14 30.`), { status: 400 }); return +m[1]; });
+  const no = !l.length ? 'Enter at least one gap, like 1 3 7 14 30' : l.length > 20 ? 'Use at most 20 gaps' : l.some((x, i) => i && x <= l[i - 1]) ? 'Each gap has to be longer than the one before' : ''; if (no) throw Object.assign(new Error(no), { status: 400 }); return l;
+}
 /** Small random spread so cards added together drift apart. Same range as Anki. */
 export function fuzz(ivl, seed, max) {
   if (ivl < 2.5) return Math.max(1, Math.round(ivl));
@@ -43,6 +48,11 @@ export function outcomes(card, cfg, elapsedDays) {
   const rev = (g, ivl) => ({ state: REVIEW, step: 0, secs: null, ivl: Math.min(max, ivl), ...m[g] });
   const learning = (g, state, step, secs) => ({ state, step, secs, ivl: 0, ...m[g] });
 
+  if (cfg.spacing === 'gaps') { // the person's own gaps; the memory model keeps watching, so switching back works
+    const G = parseGaps(cfg.gaps); const g = (i) => G[Math.min(i, G.length - 1)]; const to = (r, i) => ({ state: REVIEW, step: 0, secs: null, ivl: g(i), ...m[r] });
+    if (card.state === REVIEW) { let at = 0; G.forEach((x, i) => { if (Math.abs(x - card.ivl) <= Math.abs(G[at] - card.ivl)) at = i; }); const re = parseSteps(cfg.relearnSteps); out[1] = { ...(re.length ? learning(1, RELEARN, 0, re[0]) : to(1, 0)), lapse: true }; out[2] = to(2, at); out[3] = to(3, at + 1); out[4] = to(4, at + 2); return out; }
+    const o = outcomes(card, { ...cfg, spacing: 'auto' }, elapsedDays); for (const [r, i] of [[1, 0], [2, 0], [3, 0], [4, 1]]) if (o[r].state === REVIEW) o[r].ivl = g(i); return o;
+  }
   if (card.state === REVIEW) {
     const re = parseSteps(cfg.relearnSteps);
     out[1] = { ...(re.length ? learning(1, RELEARN, 0, re[0]) : rev(1, fz(1))), lapse: true };

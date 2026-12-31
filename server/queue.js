@@ -5,7 +5,7 @@ import { outcomes, NEW, LEARN, REVIEW, RELEARN } from './sched.js';
 import { renderCard } from './render.js';
 import { notetype, fieldMap, bad, inList, packTags, subtree, emptyFiltered, ensureDeck, nextPos } from './notes.js';
 import { findCards } from './search.js';
-import { computeStreak, isMilestone } from './streak.js';
+import { computeStreak, isMilestone, repairOf } from './streak.js';
 import { examOf, dayOfDate, pace, settle, shareOf } from './planner.js';
 
 export const preset = (id) => { const r = get('SELECT * FROM presets WHERE id=?', id) || get('SELECT * FROM presets WHERE id=1'); return { id: r.id, name: r.name, config: { ...DEFAULT_PRESET, ...JSON.parse(r.config) } }; };
@@ -111,14 +111,16 @@ export const goalLocked = () => { const u = settings().goalLock || 0; return u >
 export function lockGoal(days) { if (goalLocked()) throw bad('Your goal is already locked'); if (![7, 14, 30, 60, 90].includes(days)) throw bad('Choose how long to lock it'); setRaw('app', { ...settings(), goalLock: clock.now() + days * DAY }); return goalLocked(); }
 export function streakInfo() {
   const t = today(); const days = all('SELECT day FROM streak_days').map((r) => r.day);
-  return { ...computeStreak(days, t), today: t, goal: settings().goal, goalAny: settings().goalAny, goalLock: goalLocked(), todayCount: get('SELECT count(*) c FROM revlog WHERE day=? AND imported=0', t).c, days };
+  const repaired = all('SELECT day FROM streak_repairs').map((r) => r.day);
+  return { ...computeStreak(days, t, repaired), repaired, repair: repairOf(days, t, repaired, settings().goal), today: t, goal: settings().goal, goalAny: settings().goalAny, goalLock: goalLocked(), todayCount: get('SELECT count(*) c FROM revlog WHERE day=? AND imported=0', t).c, days };
 }
 /** Marks today done once the goal is met (or there is nothing left to study). Returns streak info if it just happened. */
 export function updateToday() {
-  const t = today(); if (get('SELECT 1 x FROM streak_days WHERE day=?', t)) return null;
+  const t = today(); const done = get('SELECT 1 x FROM streak_days WHERE day=?', t);
   const n = get('SELECT count(*) c FROM revlog WHERE day=? AND imported=0', t).c; if (!n) return null;
-  if (n < settings().goal) { if (!settings().goalAny) return null; const k = totals(); if (k.new + k.learn + k.review > 0) return null; }
-  run('INSERT INTO streak_days VALUES(?)', t); const s = streakInfo(); return { ...s, milestone: isMilestone(s.current) };
+  const won = n >= settings().goal * 2 ? streakInfo().repair : null; if (won) for (const d of won.missed) run('INSERT OR IGNORE INTO streak_repairs VALUES(?)', d); else if (done) return null;
+  if (!won && n < settings().goal) { if (!settings().goalAny) return null; const k = totals(); if (k.new + k.learn + k.review > 0) return null; }
+  if (!done) run('INSERT INTO streak_days VALUES(?)', t); const s = streakInfo(); return { ...s, ...(won && { mended: won.n }), milestone: isMilestone(s.current) };
 }
 export function answer(cid, rating, timeMs) {
   if (![1, 2, 3, 4].includes(rating)) throw bad('Bad rating');

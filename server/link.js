@@ -15,7 +15,7 @@ import * as G from './gdrive.js';
 import { BUDDIES, buddyOf } from '../public/js/buddies.js';
 import { clock, dayToISO } from './time.js';
 
-const { bad } = N; const SCHEMA = 4; // 2: study files, 3: colours and milestone freezes, 4: exam dates and quizzes
+const { bad } = N; const SCHEMA = 5; // 2: study files, 3: colours and milestone freezes, 4: exam dates and quizzes, 5: streak repairs and own gaps
 export const net = { fetch: (...a) => fetch(...a) };
 const load = () => D.getRaw('link'); const save = (o) => { const l = { ...load(), ...o }; D.setRaw('link', l); return l; };
 export const linked = () => !!load();

@@ -5,7 +5,7 @@ import { clock, localHM, parseHM, dayStart } from './time.js';
 import { compose, LAPSE_DAYS } from './messages.js';
 import { remindAt, justHere, inApp } from './usage.js';
 import { BUDDIES, buddyOf } from '../public/js/buddies.js';
-import { computeStreak, isMilestone } from './streak.js';
+import { computeStreak, isMilestone, repairOf } from './streak.js';
 
 /** Lets the Google link refresh first, so a day finished on another device isn't nagged about. */
 export const before = { remind: async () => {} };
@@ -23,10 +23,11 @@ export function dueReminder({ minute, rollover, settings: s, streak, sent, waiti
   const since = (m) => (m - rollover * 60 + 1440) % 1440; // minutes since the study day began
   const now = since(minute); const warn = since(parseHM(s.warnTime)); const rem = since(parseHM(s.reminderTime)); const n = streak.current;
   const left = Math.max(1, streak.goal - streak.todayCount); const started = streak.goal > 1 && streak.todayCount > 0; const away = streak.lastDone == null ? 0 : streak.today - streak.lastDone;
-  const say = (kind, which) => ({ kind, ...compose(which, { me: BUDDIES[buddyOf(s)].name, style: s.tone, day: streak.today, waiting, left, goal: streak.goal, n, lost: streak.lastBroken || 0, away }) });
+  const say = (kind, which) => ({ kind, ...compose(which, { me: BUDDIES[buddyOf(s)].name, style: s.tone, day: streak.today, waiting, left, goal: streak.goal, n, lost: (which === 'repair' && streak.repair.n) || streak.lastBroken || 0, need: streak.repair?.need || 0, away }) });
   if (s.warnOn && n > 0 && now >= warn && !sent.has('warn')) return say('warn', started ? 'partial' : streak.freezes ? 'warnfreeze' : 'warn');
   // A reminder that is more than 3 hours late (server was off) is no longer useful.
   if (s.reminderOn && now >= rem && now < rem + 180 && !sent.has('reminder') && !sent.has('warn')) {
+    if (streak.repair && streak.todayCount < streak.repair.need) return say('reminder', 'repair');
     if (started) return say('reminder', 'partial');
     if (n > 0) return say('reminder', streak.frozen.includes(streak.today - 1) ? 'frozen' : isMilestone(n + 1) ? 'eve' : n >= 14 ? 'long' : 'reminder');
     if (!away) return say('reminder', 'start');
@@ -38,7 +39,7 @@ export function dueReminder({ minute, rollover, settings: s, streak, sent, waiti
 export function upcoming(days = 32, on = null) {
   const s = { ...settings(), reminderTime: remindAt() }; if (!s.tz) return []; const info = streakInfo(); const c = totals(deckTree()); const out = []; const now = clock.now(); const st = { ...s, reminderOn: s.emailReminder, warnOn: s.emailWarn, ...on };
   for (let d = info.today; d < info.today + days; d++) {
-    const k = d === info.today ? info : { ...info, ...computeStreak(info.days, d), today: d, todayCount: 0 };
+    const k = d === info.today ? info : { ...info, ...computeStreak(info.days, d, info.repaired), repair: repairOf(info.days, d, info.repaired, info.goal), today: d, todayCount: 0 };
     for (const [on, time] of [[st.reminderOn, s.reminderTime], [st.warnOn, s.warnTime]]) {
       if (!on) continue; const minute = parseHM(time); const at = dayStart(d, tz(), s.rollover) + ((minute - s.rollover * 60 + 1440) % 1440) * 60000; if (at < now - 3600000) continue;
       const r = dueReminder({ minute, rollover: s.rollover, settings: st, streak: k, sent: new Set(), waiting: d === info.today ? c.new + c.learn + c.review : 0 });

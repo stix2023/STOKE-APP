@@ -4,6 +4,7 @@ import { drawCard, math } from './card.js';
 import { companion, figure, burst } from './mascot.js';
 import { celebrate } from './study.js';
 import { buzz } from './session.js';
+import { gained } from './awards.js';
 
 const norm = (s) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/^(a|an|the) /, '').trim();
 function apart(a, b) { let p = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const r = [i]; for (let j = 1; j <= b.length; j++) r[j] = Math.min(p[j] + 1, r[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = r; } return p[b.length]; }
@@ -37,8 +38,8 @@ export async function quizView(root, id) {
     };
     const finish = () => {
       document.body.classList.remove('quizzing');
-      keys = null; const pct = Math.round(right / list.length * 100); const [t, l] = pct === 100 ? ['Full marks!', 'Every single one.'] : pct >= 80 ? ['Great quiz', 'Nearly all of it is in there.'] : pct >= 50 ? ['Good practice', 'The ones you missed are worth another look.'] : ['Now you know what to work on', 'That’s exactly what a quiz is for.'];
-      root.replaceChildren(h('div.ended', {}, h('div.wrapup', {}, h('div.wrapup-top', {}, figure(true, 130, pct === 100 ? 'party' : pct >= 50 ? 'cheer' : 'hope'), h('h1', {}, t), h('p', {}, l)), h('ul.trio', {}, h('li', {}, h('strong', {}, `${right}/${list.length}`), h('span', {}, 'right')), h('li', {}, h('strong', {}, `${pct}%`), h('span', {}, 'score'))), missed.length ? h('section.hardest', {}, h('h2', {}, 'Worth another look'), h('ul.nb', {}, missed.map((q) => h('li', {}, h('b', {}, q.label || 'Card'), text('span', q.answer))))) : ''), h('div.row.center', {}, h('button.btn.primary', { onclick: act(() => play(o)) }, 'Another quiz'), h('a.btn', { href: '#/' }, 'Back to decks')))); scrollTo(0, 0); if (pct === 100) burst(document.body, 44, ['dot', 'bar', 'star']);
+      keys = null; const pct = Math.round(right / list.length * 100); if (pct === 100 && list.length >= 5) api('/awards/perfect', { method: 'POST' }).catch(() => {}); const [t, l] = pct === 100 ? ['Full marks!', 'Every single one.'] : pct >= 80 ? ['Great quiz', 'Nearly all of it is in there.'] : pct >= 50 ? ['Good practice', 'The ones you missed are worth another look.'] : ['Now you know what to work on', 'That’s exactly what a quiz is for.'];
+      root.replaceChildren(h('div.ended', {}, h('div.wrapup', {}, h('div.wrapup-top', {}, figure(true, 130, pct === 100 ? 'party' : pct >= 50 ? 'cheer' : 'hope'), h('h1', {}, t), h('p', {}, l), gained(list.length * 5)), h('ul.trio', {}, h('li', {}, h('strong', {}, `${right}/${list.length}`), h('span', {}, 'right')), h('li', {}, h('strong', {}, `${pct}%`), h('span', {}, 'score'))), missed.length ? h('section.hardest', {}, h('h2', {}, 'Worth another look'), h('ul.nb', {}, missed.map((q) => h('li', {}, h('b', {}, q.label || 'Card'), text('span', q.answer))))) : ''), h('div.row.center', {}, h('button.btn.primary', { onclick: act(() => play(o)) }, 'Another quiz'), h('a.btn', { href: '#/' }, 'Back to decks')))); scrollTo(0, 0); if (pct === 100) burst(document.body, 44, ['dot', 'bar', 'star']);
     }; show();
   };
   const key = (e) => { if (document.querySelector('dialog[open],.celebrate') || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return; keys?.(e); }; addEventListener('keydown', key); setup(); return () => { document.body.classList.remove('quizzing'); gone = true; removeEventListener('keydown', key); };

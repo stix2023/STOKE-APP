@@ -37,6 +37,12 @@ export function make(did, { count = 10, kinds = KINDS } = {}) {
   }
   if (!out.length) throw bad(kinds.includes('blank') ? 'These cards don’t have answers a quiz can use.' : 'A quiz like this needs at least two cards with different answers.'); return { questions: shuffle(out) };
 }
+/** Rounds of the matching game: short questions and answers that can't be mixed up with each other. */
+export function pairs(did, { rounds = 3, size = 6 } = {}) {
+  const w = did ? (() => { const l = inList(subtree(did).map((d) => d.id)); return `(did IN (${l}) OR odid IN (${l}))`; })() : '1'; const out = []; const seen = new Set();
+  for (const { id } of all(`SELECT id FROM cards WHERE suspended=0 AND ${w} ORDER BY state=0, random() LIMIT 150`)) { if (out.length >= rounds * size) break; const it = asked(id); if (!it?.q || it.q.length > 90 || it.a.length > 70 || /<img/i.test(it.view.question)) continue; const k = [`q${norm(it.q)}`, `a${norm(it.a)}`]; if (!norm(it.a) || k.some((x) => seen.has(x))) continue; k.forEach((x) => seen.add(x)); out.push({ cid: id, q: it.q, a: it.a }); }
+  if (out.length < 3) throw bad('Matching needs at least three cards with short written answers. Add a few more, or choose another deck.'); const n = Math.ceil(out.length / size); return { rounds: Array.from({ length: n }, (_, i) => out.filter((_x, j) => j % n === i)) }; // shared out evenly, so none is left over
+}
 export function answer(cid, right, ms) {
   const c = get('SELECT * FROM cards WHERE id=?', cid); if (!c) throw bad('That card no longer exists', 404);
   return tx(() => { run('INSERT INTO revlog(id,cid,did,rating,prev,kind,ivl,last_ivl,stability,difficulty,time_ms,day) VALUES(?,?,?,?,1,5,?,?,NULL,NULL,?,?)', newId('revlog'), cid, c.odid || c.did, right ? 3 : 1, c.ivl, c.ivl, Math.max(0, Math.min(60000, Math.round(ms) || 0)), today()); return { streak: updateToday() }; });
