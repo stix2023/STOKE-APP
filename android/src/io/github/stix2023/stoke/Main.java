@@ -50,7 +50,7 @@ public class Main extends Activity implements Engine.Listener {
         try { startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE), PICK); return true; } catch (ActivityNotFoundException e) { picking = null; toast("No app on this phone can choose files"); return false; }
       }
       @Override public void onPermissionRequest(PermissionRequest r) {
-        boolean ours = r.getOrigin().toString().startsWith(Engine.URL) && r.getResources().length == 1 && r.getResources()[0].equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE); if (!ours) { r.deny(); return; }
+        boolean ours = r.getOrigin().toString().startsWith(Engine.URL) && r.getResources().length == 1 && r.getResources()[0].equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE); Log.i(Engine.TAG, "The page asks for " + java.util.Arrays.toString(r.getResources()) + (ours ? "" : ", refused")); if (!ours) { r.deny(); return; }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) r.grant(r.getResources()); else { mic = r; Notes.prefs(Main.this).edit().putBoolean("askedmic", true).apply(); requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, MIC); }
       }
     });
