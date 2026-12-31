@@ -90,3 +90,9 @@ Not included: add-ons, syncing with AnkiWeb or Anki's apps (Stoke's own sync is 
 Everything lives in `DATA_DIR`: `stoke.db`, `media/` and `backups/` (a daily copy of the database, last 14). The Import and export page can download or restore a full backup including media.
 
 `npm test` runs the tests. The packages in `test/fixtures` were made with the official Anki library.
+
+`npm run test:browser` opens the main screens in Chromium at phone size and studies a few cards. Run `npx playwright install chromium` once first. Screenshots go to `test/browser/shots`. GitHub runs both sets of tests on every push.
+
+## Working on Stoke
+
+The project's rules are in `.specify/memory/constitution.md`. Big features start from a written specification, using [Spec Kit](https://github.com/github/spec-kit) in Claude Code: `/speckit-specify`, `/speckit-plan`, `/speckit-tasks`, then `/speckit-implement`. For bugs there are `/speckit-bug-assess`, `/speckit-bug-fix` and `/speckit-bug-test`.
