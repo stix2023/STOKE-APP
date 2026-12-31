@@ -14,7 +14,7 @@ public class Alarm extends BroadcastReceiver {
     if ("io.github.stix2023.stoke.SHARED".equals(in.getAction())) { Main.shared = true; return; } // an app was chosen in the share menu
     if ("io.github.stix2023.stoke.SNOOZE".equals(in.getAction())) { try { JSONObject n = new JSONObject(in.getStringExtra("n")); if (n.has("mins")) n.put("at", System.currentTimeMillis() + n.getInt("mins") * 60000L); Notes.manager(c).cancel(n.getString("tag"), 1); Notes.snooze(c, n); } catch (JSONException e) { Log.e(Engine.TAG, "Snooze", e); } Notes.schedule(c); return; }
     if (!"io.github.stix2023.stoke.ALARM".equals(in.getAction())) { Notes.schedule(c); Streak.refresh(c); return; }
-    final PendingResult done = goAsync(); final Context a = c.getApplicationContext(); final PowerManager.WakeLock w = a.getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "stoke:reminder"); w.acquire(30000);
+    final PendingResult done = goAsync(); final Context a = c.getApplicationContext(); final PowerManager.WakeLock w = a.getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "stoke:reminder"); w.acquire(50000);
     new Thread(() -> { try { fire(a); } catch (Exception e) { Log.e(Engine.TAG, "Reminder", e); } finally { Notes.schedule(a); Streak.refresh(a); if (w.isHeld()) w.release(); done.finish(); } }, "stoke-alarm").start();
   }
   private void fire(Context c) throws Exception {
@@ -25,7 +25,7 @@ public class Alarm extends BroadcastReceiver {
     if (Main.visible) { for (JSONObject n : due.values()) if (!n.getString("tag").equals("focus")) Notes.hold(c, n.getString("key")); Log.i(Engine.TAG, "Reminder held, Stoke is open"); return; }
     for (String t : due.keySet()) ask |= !t.equals("focus");
     try {
-      if (ask && !live) { Engine.start(c); for (int i = 0; i < 120 && !Engine.running(); i++) Thread.sleep(100); }
+      if (ask && !live) { Engine.start(c); for (int i = 0; i < 200 && !Engine.running(); i++) Thread.sleep(100); }
       for (JSONObject o : due.values()) { JSONObject n = o; String key = o.getString("key");
         if (!o.getString("tag").equals("focus")) try { // Another device may have finished today's cards, so ask first. If that takes too long, remind anyway.
           HttpURLConnection h = (HttpURLConnection) new URL(Engine.URL + "/api/phone/due?key=" + URLEncoder.encode(key, "UTF-8") + (o.optBoolean("snoozed") ? "&snoozed=1" : "")).openConnection(); h.setRequestProperty("Cookie", Engine.cookie()); h.setConnectTimeout(3000); h.setReadTimeout(9000);
