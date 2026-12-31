@@ -29,10 +29,11 @@ export const act = (fn) => async (e) => { const b = e?.currentTarget; const lock
 export async function undo() { const r = await api('/undo', { method: 'POST' }); S.undo = r.undo; toast(`Undid: ${r.label.toLowerCase()}`); return r; }
 export const undoToast = (msg, after) => toast(msg, { action: ['Undo', act(async () => { await undo(); after?.(); })] });
 
-export function dialog(title, content, { wide = false, onclose } = {}) {
-  const d = h('dialog', { class: wide ? 'wide' : '', 'aria-label': title }); const close = () => d.close();
-  d.append(h('header', {}, h('h2', {}, title), h('button.icon', { onclick: close, 'aria-label': 'Close' }, icon('x'))), h('div.body', {}, typeof content === 'function' ? content(close) : content));
-  d.addEventListener('close', () => { const t = document.getElementById('toasts'); if (d.contains(t)) document.body.append(t); d.remove(); onclose?.(); }); d.addEventListener('mousedown', (e) => { if (e.target === d) close(); }); document.body.append(d); d.showModal(); return { el: d, close };
+/** `guard` is asked before the window is put away by the X, Escape, Back or a click outside. */
+export function dialog(title, content, { wide = false, onclose, guard } = {}) {
+  const d = h('dialog', { class: wide ? 'wide' : '', 'aria-label': title }); const close = () => d.close(); const leave = d.leave = async () => { if (!guard || await guard()) close(); };
+  d.append(h('header', {}, h('h2', {}, title), h('button.icon', { onclick: leave, 'aria-label': 'Close' }, icon('x'))), h('div.body', {}, typeof content === 'function' ? content(close) : content));
+  d.addEventListener('close', () => { const t = document.getElementById('toasts'); if (d.contains(t)) document.body.append(t); d.remove(); onclose?.(); }); d.addEventListener('mousedown', (e) => { if (e.target === d) leave(); }); d.addEventListener('cancel', (e) => { if (guard && e.target === d) { e.preventDefault(); leave(); } }); document.body.append(d); d.showModal(); return { el: d, close };
 }
 export function confirmBox(title, text, yes, danger = true) {
   return new Promise((res) => { let ok = false; dialog(title, (close) => [h('p', {}, text), h('div.actions', {}, h('button.btn', { onclick: close }, 'Cancel'), h('button.btn', { class: danger ? 'danger' : 'primary', onclick: () => { ok = true; close(); } }, yes))], { onclose: () => res(ok) }); });

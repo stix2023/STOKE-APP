@@ -16,7 +16,7 @@ export function pick(n = 12) {
 }
 let busy = false;
 export function facts() {
-  const s = settings(); if (s.factsOn === false || s.buddyOn === false) return []; const me = buddyOf(s); const l = pick(); const c = getRaw('facts') || {}; const out = l.map((x) => { const k = c.said?.[mark(x, me)]; return { cid: x.cid, q: x.q, a: x.a, ...(k && { text: k }) }; });
+  const s = settings(); if (s.factsOn === false || s.buddyOn === false) return []; const me = buddyOf(s); const l = pick(); const c = getRaw('facts') || {}; const out = l.map((x) => { const k = s.factsAi !== false && c.said?.[mark(x, me)]; return { cid: x.cid, q: x.q, a: x.a, ...(k && { text: k }) }; });
   if (l.length && s.factsAi !== false && I.view().ready && !busy && clock.now() - (c.at || 0) > 6 * 3600000 && out.some((x) => !x.text)) { busy = true; learn(l.filter((_, i) => !out[i].text), me).catch((e) => console.error('Buddy facts:', e.message)).finally(() => { busy = false; }); } return out;
 }
 /** Has the assistant put cards into the buddy's own words. Anything that lost the answer on the way is thrown out. */

@@ -1,6 +1,6 @@
 // What Stoke needs the device's permission for, and asking for it.
 import { h, api, act, APP, icon, toast } from './lib.js';
-import { pushState, enablePush } from './settings.js';
+import { pushState, enablePush, WHY } from './settings.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Asks Android, then waits for the person to answer or come back. */
@@ -11,6 +11,8 @@ const LIST = [
   { key: 'battery', icon: 'play', name: 'Run in the background', why: 'So your phone doesn’t block reminders to save battery', on: (p) => p.perms.battery, app: true },
   { key: 'mic', icon: 'mic', name: 'Microphone', why: 'To record sound on a card. Only while you’re recording', on: (p) => p.perms.mic },
 ];
+/** Why this browser can't be asked at all, if it can't. */
+const stuck = (x, p) => (x.key === 'notifications' && WHY[p.push]) || '';
 async function state() {
   if (APP) return api('/phone'); const push = await pushState(); let mic = false; try { mic = (await navigator.permissions.query({ name: 'microphone' })).state === 'granted'; } catch { /* the browser doesn't say */ } return { allowed: push === 'on', push, perms: { mic } };
 }
@@ -22,10 +24,10 @@ export const missing = async () => { const p = await state(); return LIST.filter
 /** The list with a button for each. `on(missingKeys)` runs after every change. */
 export function permList(on = () => {}) {
   const box = h('ul.perms'); const list = LIST.filter((x) => APP || !x.app); let busy = false;
-  const draw = async () => { const p = await state(); box.replaceChildren(...list.map((x) => { const ok = x.on(p); return h('li', {}, h('span.permi', { class: ok ? 'ok2' : '' }, icon(ok ? 'check' : x.icon)), h('div', {}, h('b', {}, x.name), h('span', {}, x.why)), ok ? h('span.muted', {}, 'Allowed') : h('button.btn.sm', { type: 'button', 'aria-label': `Allow ${x.name.toLowerCase()}`, onclick: act(async () => { if (busy) return; busy = true; try { await ask(x.key); } finally { busy = false; await draw(); } }) }, 'Allow')); })); on(list.filter((x) => !x.on(p)).map((x) => x.key)); };
+  const draw = async () => { const p = await state(); box.replaceChildren(...list.map((x) => { const ok = x.on(p); return h('li', {}, h('span.permi', { class: ok ? 'ok2' : '' }, icon(ok ? 'check' : x.icon)), h('div', {}, h('b', {}, x.name), h('span', {}, stuck(x, p) || x.why)), stuck(x, p) ? '' : ok ? h('span.muted', {}, 'Allowed') : h('button.btn.sm', { type: 'button', 'aria-label': `Allow ${x.name.toLowerCase()}`, onclick: act(async () => { if (busy) return; busy = true; try { await ask(x.key); } finally { busy = false; await draw(); } }) }, 'Allow')); })); on(list.filter((x) => !x.on(p) && !stuck(x, p)).map((x) => x.key)); };
   draw().catch((e) => toast(e.message, { error: true })); const back = () => { if (!box.isConnected && box.dataset.shown) { document.removeEventListener('visibilitychange', back); return; } if (box.isConnected) box.dataset.shown = '1'; if (!document.hidden && !busy) draw().catch(() => {}); }; document.addEventListener('visibilitychange', back);
   /** One after another. Saying no to one doesn't stop the rest. */
-  const all = async () => { if (busy) return; busy = true; try { for (const x of list) { if (x.on(await state())) continue; try { await ask(x.key); } catch (e) { toast(e.message, { error: true }); } await draw(); } } finally { busy = false; await draw(); } };
+  const all = async () => { if (busy) return; busy = true; try { for (const x of list) { const p = await state(); if (x.on(p) || stuck(x, p)) continue; try { await ask(x.key); } catch (e) { toast(e.message, { error: true }); } await draw(); } } finally { busy = false; await draw(); } };
   return { el: box, all };
 }
 /** For people who set Stoke up before it asked for all of these. */

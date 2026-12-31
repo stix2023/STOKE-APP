@@ -132,7 +132,7 @@ export function importApkg(buffer, { scheduling = true, update = true, name = ''
       run('INSERT INTO cards(id,nid,did,ord,state,due,ivl,stability,difficulty,step,reps,lapses,flag,suspended,last_review) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', id, nid, did, c.ord, v.state, Math.round(v.due), v.ivl, v.s, v.d, v.step, scheduling ? c.reps : 0, scheduling ? c.lapses : 0, scheduling ? c.flags & 7 : 0, scheduling && c.queue === -1 ? 1 : 0, v.last); res.cards++;
       revs.forEach((r, i) => { const prev = r.type === 0 ? (i === 0 ? 0 : 1) : r.type === 2 ? 3 : 2; res.reviews += Number(run('INSERT OR IGNORE INTO revlog(id,cid,did,rating,prev,kind,ivl,last_ivl,time_ms,day,imported) VALUES(?,?,?,?,?,?,?,?,?,?,1)', r.id, id, did, r.ease, prev, Math.min(3, r.type), r.ivl, r.lastIvl, r.time, dayOf(r.id)).changes); });
     }
-    for (const id of newNotes) if (!get('SELECT 1 x FROM cards WHERE nid=?', id)) generateCards(id, 1);
+    for (const id of newNotes) if (!get('SELECT 1 x FROM cards WHERE nid=?', id)) generateCards(id, [...deckMap.values()][0] ?? ensureDeck(titled(name)));
     dress(extras(files), newNotes);
     run('DELETE FROM notes WHERE id NOT IN (SELECT nid FROM cards)'); clearUndo();
   });
@@ -198,17 +198,22 @@ export function exportApkg({ did = null, scheduling = true, media = true, share 
 
 /* ---- Text files ---- */
 const SEPS = { tab: '\t', comma: ',', semicolon: ';', pipe: '|', colon: ':', space: ' ' };
-export function parseText(text, sepName) {
-  text = text.replace(/^\uFEFF/, ''); const head = {};
-  let m; while ((m = /^#([a-z ]+):(.*?)\r?(?:\n|$)/i.exec(text))) { head[m[1].trim().toLowerCase()] = m[2]; text = text.slice(m[0].length); }
-  let sep = SEPS[sepName]; if (!sep && head.separator) sep = SEPS[head.separator.trim().toLowerCase()] || head.separator[0];
-  if (!sep) { const first = text.split('\n').find((l) => l && !l.startsWith('#')) || ''; sep = ['\t', ';', ',', '|'].find((s) => first.includes(s)) || '\t'; }
+function split(text, sep, most = Infinity) {
   const rows = []; let row = []; let cur = ''; let q = false;
-  for (let i = 0; i <= text.length; i++) {
+  for (let i = 0; i <= text.length && rows.length < most; i++) {
     const c = text[i];
     if (q) { if (c === undefined) q = false; else if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; continue; } else { cur += c; continue; } }
     if (c === '"' && cur === '') q = true; else if (c === sep) { row.push(cur); cur = ''; } else if (c === '\n' || c === undefined) { row.push(cur.replace(/\r$/, '')); cur = ''; if (row.some((x) => x.trim()) && !row[0].startsWith('#')) rows.push(row); row = []; } else cur += c;
   }
+  return rows;
+}
+/** The mark that splits most lines. One followed by a space is probably just punctuation. */
+function guessSep(text) { let best = '\t'; let top = 0; for (const s of ['\t', ',', ';', '|']) { const l = split(text, s, 30); const n = l.reduce((a, r) => a + (r.length < 2 ? 0 : s !== '\t' && r[1].startsWith(' ') ? 0.4 : 1), 0) / (l.length || 1); if (n > top) { top = n; best = s; } } return best; }
+export function parseText(text, sepName) {
+  text = text.replace(/^\uFEFF/, ''); const head = {};
+  let m; while ((m = /^#([a-z ]+):(.*?)\r?(?:\n|$)/i.exec(text))) { head[m[1].trim().toLowerCase()] = m[2]; text = text.slice(m[0].length); }
+  let sep = SEPS[sepName]; if (!sep && head.separator) sep = SEPS[head.separator.trim().toLowerCase()] || head.separator[0];
+  if (!sep) sep = guessSep(text); const rows = split(text, sep);
   const col = (k) => (head[`${k} column`] ? +head[`${k} column`] - 1 : null);
   return { rows, separator: Object.entries(SEPS).find(([, v]) => v === sep)?.[0] ?? sep, html: head.html === 'true', columns: rows.reduce((a, r) => Math.max(a, r.length), 0), tagsCol: col('tags'), deckCol: col('deck'), notetypeCol: col('notetype'), guidCol: col('guid'), deck: head.deck, notetype: head.notetype };
 }
@@ -241,7 +246,7 @@ export function importText(text, { separator, html, ntid, did, map, tagsCol = nu
         const old = e.flds.split('\x1f'); const nv = vals.map((v, i) => (id === ntid && map && map[nt.fields[i].name] == null ? old[i] : v));
         run('UPDATE notes SET flds=?,sfld=?,first=?,tags=?,mod=? WHERE id=?', nv.join('\x1f'), stripHtml(nv[nt.sortf] ?? ''), stripHtml(nv[0]), packTags(e.tags + tg), clock.now(), e.id); generateCards(e.id, null, nt); res.updated++; continue;
       }
-      const deck = at(r, deckCol) ? ensureDeck(at(r, deckCol)) : did; if (get('SELECT filtered f FROM decks WHERE id=?', deck)?.f) throw bad('Choose a normal deck, not a custom study deck');
+      const named = at(r, deckCol).trim(); const deck = named && !/^default$/i.test(named) ? ensureDeck(named) : did; if (get('SELECT filtered f FROM decks WHERE id=?', deck)?.f) throw bad('Choose a normal deck, not a custom study deck');
       const nid = insertNote({ fields: vals, tags: tg, guid }, nt); if (generateCards(nid, deck, nt)) res.added++; else { run('DELETE FROM notes WHERE id=?', nid); res.skipped++; }
     }
     clearUndo();

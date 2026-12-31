@@ -17,19 +17,19 @@ export const view = () => { const c = conf(); return { files: F.count(), ready: 
 /** Reads an answer as it arrives. Only silence counts as too slow, not length. */
 async function flow(r, alive) { const parts = []; const rd = r.body.getReader(); const dec = new TextDecoder(); let buf = ''; let last = {}; for (;;) { const { value, done } = await rd.read(); alive(); buf += done ? '\n\n' : dec.decode(value, { stream: true }); let i; while ((i = buf.search(/\r?\n\r?\n/)) >= 0) { const ev = buf.slice(0, i); buf = buf.slice(i).replace(/^(\r?\n)+/, ''); const j = ev.split(/\r?\n/).filter((l) => l.startsWith('data:')).map((l) => l.slice(5)).join(''); if (j.trim()) { const d = JSON.parse(j); if (d.error) return d; last = { ...last, ...d }; parts.push(...(d.candidates?.[0]?.content?.parts || [])); } if (!buf) break; } if (done) break; } return { ...last, candidates: [{ ...last.candidates?.[0], content: { parts } }] }; }
 async function http(c, path, body) {
-  const stop = new AbortController(); let tm; const alive = () => { clearTimeout(tm); tm = setTimeout(() => stop.abort(Object.assign(new Error('slow'), { name: 'TimeoutError' })), net.quiet); }; alive(); try { return await fetchFrom(c, path, body, stop.signal, alive); } finally { clearTimeout(tm); }
+  const stop = new AbortController(); let tm; const alive = (more = 0) => { clearTimeout(tm); tm = setTimeout(() => stop.abort(Object.assign(new Error('slow'), { name: 'TimeoutError' })), net.quiet + more); }; const sent = body && JSON.stringify(body); alive(sent ? sent.length / 25 : 0); /* photos take a while to go out on slow internet: allow for 25 KB a second */ try { return await fetchFrom(c, path, sent, stop.signal, alive); } finally { clearTimeout(tm); }
 }
 async function fetchFrom(c, path, body, signal, alive) {
   const p = PROVIDERS[c.provider]; let r; const auth = c.provider === 'gemini' ? { 'x-goog-api-key': c.key } : { Authorization: `Bearer ${c.key}` };
-  try { r = await net.fetch(p.base + path, { method: body ? 'POST' : 'GET', headers: { ...auth, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body), signal }); }
+  try { r = await net.fetch(p.base + path, { method: body ? 'POST' : 'GET', headers: { ...auth, 'Content-Type': 'application/json' }, body, signal }); }
   catch (e) { throw e.name === 'TimeoutError' ? slow(p.name) : bad(`Can’t reach ${p.name}. Check your internet connection.`, 502); }
-  let d; try { d = r.ok && r.body?.getReader && /event-stream/.test(r.headers?.get?.('content-type') || '') ? await flow(r, alive) : await r.json(); } catch (e) { if (e.name === 'TimeoutError' || signal.aborted) throw slow(p.name); d = {}; } if (r.ok) return d; const msg = String(d.error?.message || d.error || d[0]?.error?.message || '').slice(0, 300);
+  let d; try { d = r.ok && r.body?.getReader && /event-stream/.test(r.headers?.get?.('content-type') || '') ? await flow(r, alive) : await r.json(); } catch (e) { if (e.name === 'TimeoutError' || signal.aborted) throw slow(p.name); d = {}; } if (r.ok && !d.error) return d; const status = r.ok ? Number(d.error.code) || 502 : r.status; const msg = String(d.error?.message || d.error || d[0]?.error?.message || '').slice(0, 300);
   // Never answer 401 here: the page would take it as being signed out of Stoke.
-  if (r.status === 401 || r.status === 403 || /api key/i.test(msg)) throw bad(`${p.name} didn’t accept that key.${msg ? ` It said: ${msg}` : ''}`, 400);
-  if (r.status === 429) throw bad(`You’ve reached ${p.name}’s limit for now. Wait a little, or choose another model in the assistant’s settings.`, 429);
-  if (r.status === 404) throw bad(`${p.name} no longer offers that model. Choose another in the assistant’s settings.`, 400);
-  if (r.status === 400 && /think/i.test(msg)) throw Object.assign(bad('thinking'), { thinking: true });
-  throw bad(r.status >= 500 ? `${p.name} is having trouble. Try again in a minute.` : `${p.name} said: ${msg || `error ${r.status}`}`, 502);
+  if (status === 401 || status === 403 || /api key/i.test(msg)) throw bad(`${p.name} didn’t accept that key.${msg ? ` It said: ${msg}` : ''}`, 400);
+  if (status === 429) throw bad(`You’ve reached ${p.name}’s limit for now. Wait a little, or choose another model in the assistant’s settings.`, 429);
+  if (status === 404) throw bad(`${p.name} no longer offers that model. Choose another in the assistant’s settings.`, 400);
+  if (status === 400 && /think/i.test(msg)) throw Object.assign(bad('thinking'), { thinking: true });
+  throw bad(status >= 500 ? `${p.name} is having trouble. Try again in a minute.` : `${p.name} said: ${msg || `error ${status}`}`, 502);
 }
 const slow = (n) => Object.assign(bad(`${n} is very slow right now. Try again in a minute, or ask for less at once.`, 502), { slow: true });
 /** Models suited to this, best guess first. */

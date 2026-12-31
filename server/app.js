@@ -87,6 +87,7 @@ export function createApp() {
   H.routes(app);
   /* ---- Home ---- */
   app.get('/api/home', (req, res) => {
+    D.tx(() => Q.letGo()); // a mistakes session that was closed halfway, or undone after it ended, mustn't hold on to cards
     const t = Q.deckTree();
     res.json({ decks: t.decks.filter((d) => !N.spareDeck(d, t.decks)).map((d) => ({ id: d.id, name: d.name, preset: d.preset, filtered: d.filtered, description: d.description, look: d.look && JSON.parse(d.look), plan: d.plan || null, parent: d.parent?.id ?? null, total: d.counts.total, new: d.counts.new, learn: d.counts.learn, review: d.counts.review })), streak: Q.streakInfo(), settings: D.settings(), undo: D.undoLabel(), quests: quests(), mistakes: Q.mistakes().length, usual: U.usual() });
   });
@@ -114,7 +115,7 @@ export function createApp() {
   app.post('/api/filtered/:did/:op', (req, res) => { const d = +req.params.did; if (!get('SELECT filtered f FROM decks WHERE id=?', d)?.f) throw bad('That isn’t a custom study deck'); if (req.params.op === 'rebuild') res.json({ count: Q.rebuildFiltered(d) }); else if (req.params.op === 'empty') { undoable('Empty custom study deck', () => N.emptyFiltered(d)); res.json({ ok: true }); } else throw bad('Unknown action', 404); });
 
   /* ---- Decks and options ---- */
-  app.post('/api/decks', (req, res) => { const n = N.cleanDeckName(req.body.name); if (N.deckByName(n)) throw bad('You already have a deck with that name'); res.json({ id: undoable('Create deck', () => N.ensureDeck(n)) }); });
+  app.post('/api/decks', (req, res) => { const n = N.cleanDeckName(req.body.name); N.makeRoom(n); if (N.deckByName(n)) throw bad('You already have a deck with that name'); res.json({ id: undoable('Create deck', () => N.ensureDeck(n)) }); });
   app.patch('/api/decks/:id', (req, res) => { const id = +req.params.id; const b = req.body; undoable('Edit deck', () => { if (b.name !== undefined) N.renameDeck(id, b.name); if (b.description !== undefined) run('UPDATE decks SET description=? WHERE id=?', String(b.description), id); if (b.look !== undefined) { const l = { deck: N.color(b.look?.deck), card: N.color(b.look?.card) }; for (const k of Object.keys(l)) if (!l[k]) delete l[k]; run('UPDATE decks SET look=? WHERE id=?', Object.keys(l).length ? JSON.stringify(l) : null, id); } if (b.preset !== undefined) { if (!get('SELECT 1 x FROM presets WHERE id=?', b.preset)) throw bad('Unknown preset'); const list = b.withChildren ? N.subtree(id).map((d) => d.id) : [id]; for (const d of list) run('UPDATE decks SET preset=? WHERE id=?', b.preset, d); } }); res.json({ ok: true }); });
   app.delete('/api/decks/:id', (req, res) => { N.deleteDeck(+req.params.id); res.json({ ok: true }); });
   app.post('/api/decks/:id/unbury', (req, res) => { const l = N.inList(N.subtree(+req.params.id).map((d) => d.id)); undoable('Unbury', () => run(`UPDATE cards SET buried=-1 WHERE did IN (${l})`)); res.json({ ok: true }); });

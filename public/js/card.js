@@ -1,7 +1,7 @@
 // Draws a card inside its own shadow root, so note-type CSS and imported HTML can't touch the app.
 import DOMPurify from '/vendor/dompurify/purify.es.mjs';
 import renderMath from '/vendor/katex/contrib/auto-render.mjs';
-import { h, icon, toast } from './lib.js';
+import { h, api, icon, toast, APP } from './lib.js';
 import { tint, inkOn } from './colors.js';
 
 const remote = (s) => /^(https?:|data:|blob:|\/)/i.test(s);
@@ -19,9 +19,11 @@ export const isDark = () => { const t = document.documentElement.dataset.theme; 
 export function math(el) { renderMath(el, { throwOnError: false, trust: false, delimiters: [{ left: '\\(', right: '\\)', display: false }, { left: '\\[', right: '\\]', display: true }, { left: '[$$]', right: '[/$$]', display: true }, { left: '[$]', right: '[/$]', display: false }] }); }
 
 let player = null; let run = 0;
-export function stopSound() { run++; player?.pause(); player = null; window.speechSynthesis?.cancel(); }
+export function stopSound() { run++; player?.pause(); player = null; window.speechSynthesis?.cancel(); if (talking) { talking = false; hush = api('/phone/speak', { body: { stop: true } }).catch(() => {}); } }
+/* Android's page can't talk by itself, so the app does it. */ let talking = false; let hush = null;
+async function tell(b, id, loud) { await hush; if (id !== run) return; talking = true; const r = await api('/phone/speak', { body: { text: b.dataset.tts, lang: b.dataset.lang || '' } }).catch(() => null); if (id !== run) return; talking = false; if (loud && !r?.ok) toast('Your phone couldn’t read this aloud. Check Text-to-speech in your phone’s settings.', { error: true }); }
 const speak = (b) => new Promise((res) => { if (!window.speechSynthesis) return res(); const u = new SpeechSynthesisUtterance(b.dataset.tts); if (b.dataset.lang) u.lang = b.dataset.lang; u.onend = u.onerror = res; speechSynthesis.speak(u); });
-const playOne = (b, id, loud) => { if (b.dataset.tts) return speak(b); return new Promise((res) => { const a = player = new Audio(mediaUrl(b.dataset.src)); a.onended = res; a.onpause = res; a.onerror = () => { if (loud) toast(`Couldn’t play “${b.dataset.src}”. The file may be missing.`, { error: true }); res(); }; a.play().catch(res); }); };
+const playOne = (b, id, loud) => { if (b.dataset.tts) return APP ? tell(b, id, loud) : speak(b); return new Promise((res) => { const a = player = new Audio(mediaUrl(b.dataset.src)); a.onended = res; a.onpause = res; a.onerror = () => { if (loud) toast(`Couldn’t play “${b.dataset.src}”. The file may be missing.`, { error: true }); res(); }; a.play().catch(res); }); };
 export async function playAll(btns, loud) { stopSound(); const id = run; for (const b of btns) { if (id !== run) return; b.classList.add('on'); await playOne(b, id, loud); b.classList.remove('on'); } }
 
 const BASE = `:host{display:block;contain:paint;border-radius:inherit}*{box-sizing:border-box}.wrap{min-height:inherit;display:flex;border-radius:inherit}.card{flex:1;min-width:0;padding:28px 22px;overflow-wrap:anywhere;color:var(--ink);background:var(--surface);border-radius:inherit}

@@ -45,6 +45,9 @@ export async function due(key) {
   if (U.inApp()) return { show: null }; const kind = key.split(':')[1]; await P.before.remind(); alarms();
   return { show: planned().find((x) => x.key.endsWith(`:${kind}`) && x.at <= clock.now() + 120000 && x.at > clock.now() - 2 * 3600000) || null };
 }
+/** Reads a card aloud. Resolves when the phone has finished, or was told to stop. */
+let said = 0; const talks = new Map(); const spoken = (id, ok) => { const t = talks.get(id); if (!t) return; talks.delete(id); clearTimeout(t.tm); t.res({ ok }); };
+async function speak({ text, lang, stop }) { if (stop) { say({ hush: true }); return { ok: true }; } const t = String(text || '').trim().slice(0, 3900); if (!t) return { ok: true }; const id = String(++said); return new Promise((res) => { const tm = setTimeout(() => spoken(id, false), 10000 + t.length * 150); tm.unref(); talks.set(id, { res, tm }); say({ speak: { id, text: t, lang: /^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})*$/.test(lang || '') ? lang : '' } }); }); }
 let queued = null;
 const soon = () => { clearTimeout(queued); queued = setTimeout(() => { try { alarms(); } catch (e) { console.error('Alarms failed:', e.message); } }, 400); queued.unref(); };
 export function routes(app) {
@@ -64,6 +67,7 @@ export function routes(app) {
   app.get('/api/phone/incoming', (req, res) => res.json(A.peek(got())));
   app.post('/api/phone/incoming', (req, res) => { const r = A.importApkg(got(), { scheduling: false, update: false, name: String(req.body?.name || '') }); fs.rmSync(incoming(), { force: true }); res.json(r); });
   app.delete('/api/phone/incoming', (req, res) => { fs.rmSync(incoming(), { force: true }); res.json({ ok: true }); });
+  app.post('/api/phone/speak', async (req, res) => res.json(await speak(req.body)));
   app.post('/api/phone/look', (req, res) => { say({ dark: !!req.body.dark }); res.json({ ok: true }); });
   // The streak card: the page sends the picture, then Android's own share menu or file saver takes it from here.
   const card = () => path.join(D.dir(), 'share.png');
@@ -74,6 +78,7 @@ export function routes(app) {
 }
 export function heard(line) {
   let m; try { m = JSON.parse(line); } catch { return; } if (typeof m.allowed === 'boolean') { phone.allowed = m.allowed; soon(); }
+  if (m.spoken) spoken(String(m.spoken), m.ok !== false);
   if (m.perms && typeof m.perms === 'object') phone.perms = { alarm: !!m.perms.alarm, battery: !!m.perms.battery, mic: !!m.perms.mic }; if (Number.isInteger(m.widgets)) phone.widgets = m.widgets; if (m.answered) phone.answered = (phone.answered || 0) + 1;
   if (m.hidden) { U.seen(false); try { keepCopy(); } catch (e) { console.error('Phone backup copy failed:', e.message); } alarms(); if (L.linked() && D.isDirty()) L.sync().catch(() => {}).finally(soon); }
 }

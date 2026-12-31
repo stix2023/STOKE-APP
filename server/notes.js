@@ -131,7 +131,7 @@ export function changeNotetype(nids, toId, fmap, tmap) {
   undoable('Change note type', () => {
     for (const nid of nids) {
       const n = get('SELECT * FROM notes WHERE id=?', nid); if (!n || n.ntid === to.id) continue;
-      const v = n.flds.split('\x1f'); const from = notetype(n.ntid);
+      const v = n.flds.split('\x1f'); const from = notetype(n.ntid); const home = get('SELECT CASE WHEN odid THEN odid ELSE did END d FROM cards WHERE nid=? ORDER BY ord', nid)?.d ?? 1;
       run('UPDATE notes SET ntid=? WHERE id=?', to.id, nid);
       saveFlds(nid, to.fields.map((_, i) => (fmap[i] == null ? '' : v[fmap[i]] ?? '')), to.sortf);
       if (!to.cloze && !from.cloze) {
@@ -140,8 +140,8 @@ export function changeNotetype(nids, toId, fmap, tmap) {
           if (o < 0) run('DELETE FROM cards WHERE id=?', c.id); else run('UPDATE cards SET ord=? WHERE id=?', o, c.id);
         }
       } else if (!to.cloze) run('DELETE FROM cards WHERE nid=? AND ord>=?', nid, to.templates.length);
-      generateCards(nid, n.did, to);
-      if (!get('SELECT 1 x FROM cards WHERE nid=?', nid)) run('INSERT INTO cards(id,nid,did,ord,due) VALUES(?,?,1,0,?)', newId('cards'), nid, nextPos());
+      generateCards(nid, home, to);
+      if (!get('SELECT 1 x FROM cards WHERE nid=?', nid)) run('INSERT INTO cards(id,nid,did,ord,due) VALUES(?,?,?,0,?)', newId('cards'), nid, home, nextPos());
     }
   });
 }
@@ -193,7 +193,7 @@ export const subtree = (id) => { const d = get('SELECT * FROM decks WHERE id=?',
 export function renameDeck(id, raw) {
   const name = cleanDeckName(raw); const [d, ...kids] = subtree(id);
   if (name === d.name) return;
-  const clash = deckByName(name); if (clash && clash.id !== d.id) throw bad('You already have a deck with that name');
+  if (id !== 1) makeRoom(name); const clash = deckByName(name); if (clash && clash.id !== d.id) throw bad('You already have a deck with that name');
   if (name.toLowerCase().startsWith(`${d.name.toLowerCase()}::`)) throw bad('A deck can’t be moved inside itself');
   undoable('Rename deck', () => {
     for (const k of kids) if (deckByName(name + k.name.slice(d.name.length)) && clash?.id !== d.id) throw bad('A subdeck with the same name already exists there');
@@ -205,6 +205,8 @@ export function renameDeck(id, raw) {
 export function emptyFiltered(id) { run('UPDATE cards SET did=odid,odid=0,fpos=0 WHERE did=? AND odid<>0', id); }
 /** Deck 1 is where a card goes if its own deck disappears. Nobody needs to see it while it's empty. */
 export const spareDeck = (d, decks) => d.id === 1 && /^Default( \d+)?$/.test(d.name) && !(d.counts?.total) && !decks.some((x) => x.name.toLowerCase().startsWith(`${d.name.toLowerCase()}::`));
+/** Someone wants a name that the unseen spare deck is using, so it takes another. */
+export function makeRoom(name) { const d = deckByName(name); if (d?.id !== 1 || !spareDeck({ ...d, counts: { total: get('SELECT count(*) c FROM cards WHERE did=1 OR odid=1').c } }, childrenOf(d.name))) return; let i = 2; while (deckByName(`Default ${i}`)) i++; run('UPDATE decks SET name=? WHERE id=1', `Default ${i}`); }
 export function deleteDeck(id) {
   const ds = subtree(id);
   undoable('Delete deck', () => {
@@ -218,7 +220,7 @@ export function deleteDeck(id) {
       if (d.id === 1) run("UPDATE decks SET name='Default '||abs(random()%100000) WHERE id=1"); else run('DELETE FROM decks WHERE id=?', d.id);
     }
     // Deck 1 always exists as the fallback home for cards.
-    if (ds.some((d) => d.id === 1)) run("UPDATE decks SET name='Default' WHERE id=1");
+    if (ds.some((d) => d.id === 1) && !deckByName('Default')) run("UPDATE decks SET name='Default' WHERE id=1");
   });
 }
 

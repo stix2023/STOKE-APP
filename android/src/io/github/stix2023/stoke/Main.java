@@ -51,7 +51,7 @@ public class Main extends Activity implements Engine.Listener {
       }
       @Override public void onPermissionRequest(PermissionRequest r) {
         boolean ours = r.getOrigin().toString().startsWith(Engine.URL) && r.getResources().length == 1 && r.getResources()[0].equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE); if (!ours) { r.deny(); return; }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) r.grant(r.getResources()); else { mic = r; requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, MIC); }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) r.grant(r.getResources()); else { mic = r; Notes.prefs(Main.this).edit().putBoolean("askedmic", true).apply(); requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, MIC); }
       }
     });
     web.setDownloadListener((u, ua, cd, mime, len) -> { if (!u.startsWith(Engine.URL + "/api/")) return; saving = u; java.util.regex.Matcher m = java.util.regex.Pattern.compile("filename=\"?([^\";]+)").matcher(cd == null ? "" : cd); try { startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, m.find() ? m.group(1) : "stoke-export"), SAVE); } catch (ActivityNotFoundException e) { toast("No app on this phone can save files"); } });
@@ -69,12 +69,21 @@ public class Main extends Activity implements Engine.Listener {
     if (m.has("shareText")) { shared = false; PendingIntent done = PendingIntent.getBroadcast(this, 2, new Intent(this, Alarm.class).setAction("io.github.stix2023.stoke.SHARED"), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE); startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.optString("shareText")).putExtra(Intent.EXTRA_SUBJECT, "Try Stoke"), null, done.getIntentSender())); }
     if ("widget".equals(m.optString("open"))) { AppWidgetManager w = AppWidgetManager.getInstance(this); if (w.getAppWidgetIds(new ComponentName(this, Streak.class)).length > 0) Notes.allowed(this); else if (!w.isRequestPinAppWidgetSupported() || !w.requestPinAppWidget(new ComponentName(this, Streak.class), null, null)) toast("Press and hold your home screen, tap Widgets, then choose Stoke"); }
     if ("backup".equals(m.optString("open"))) try { startActivity(new Intent(Settings.ACTION_PRIVACY_SETTINGS)); } catch (ActivityNotFoundException e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
+    if (m.has("speak")) speak(m.optJSONObject("speak")); if (m.has("hush") && voice != null) voice.stop();
     if (m.has("dark")) { dark = m.optBoolean("dark"); look(); }
     if ("notifications".equals(m.optString("ask"))) { if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !(Notes.prefs(this).getBoolean("asked", false) && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) { Notes.prefs(this).edit().putBoolean("asked", true).apply(); requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, NOTIFY); } else settings(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())); }
     Uri self = Uri.fromParts("package", getPackageName(), null);
     if ("alarm".equals(m.optString("ask"))) { if (Build.VERSION.SDK_INT >= 31) settings(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, self)); else answered(); }
     if ("battery".equals(m.optString("ask"))) settings(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, self));
     if ("mic".equals(m.optString("ask"))) { boolean before = Notes.prefs(this).getBoolean("askedmic", false); if (before && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) settings(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self)); else { Notes.prefs(this).edit().putBoolean("askedmic", true).apply(); requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, MIC); } }
+  }
+  /* Reading cards aloud with the phone's own voice. The voice takes a moment to start, so the first one waits. */
+  private android.speech.tts.TextToSpeech voice; private int voiced = 0; private JSONObject waiting;
+  private static void spoken(String id, boolean ok) { Engine.send("{\"spoken\":\"" + id + "\",\"ok\":" + ok + "}"); }
+  private void speak(JSONObject o) {
+    if (o == null) return; String id = o.optString("id"); if (voiced < 0) { spoken(id, false); voice = null; voiced = 0; return; } if (voiced == 0) { if (waiting != null) spoken(waiting.optString("id"), false); waiting = o; if (voice == null) voice = new android.speech.tts.TextToSpeech(this, s -> runOnUiThread(() -> { voiced = s == android.speech.tts.TextToSpeech.SUCCESS ? 1 : -1; JSONObject w = waiting; waiting = null; if (w != null) speak(w); })); return; }
+    voice.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() { @Override public void onStart(String i) { } @Override public void onDone(String i) { spoken(i, true); } @Override public void onError(String i) { spoken(i, false); } @Override public void onStop(String i, boolean b) { spoken(i, true); } });
+    java.util.Locale l = o.optString("lang").isEmpty() ? java.util.Locale.getDefault() : java.util.Locale.forLanguageTag(o.optString("lang").replace('_', '-')); if (voice.setLanguage(l) < android.speech.tts.TextToSpeech.LANG_AVAILABLE) voice.setLanguage(java.util.Locale.getDefault()); if (voice.speak(o.optString("text"), android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, id) != android.speech.tts.TextToSpeech.SUCCESS) spoken(id, false); else Log.i(Engine.TAG, "Reading aloud");
   }
   /** Opens one of the phone's own permission screens, and reports back when the person returns. */
   private void settings(Intent i) { try { startActivityForResult(i, ASKED); } catch (ActivityNotFoundException | SecurityException e) { try { startActivityForResult(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)), ASKED); } catch (ActivityNotFoundException x) { answered(); } } }
@@ -98,10 +107,12 @@ public class Main extends Activity implements Engine.Listener {
   @Override protected void onStart() { super.onStart(); visible = true; if (web == null) return; web.onResume(); Engine.start(this); Notes.allowed(this); }
   @Override protected void onResume() { super.onResume(); Notes.allowed(this); if (shared && web != null) { shared = false; web.postDelayed(() -> { if (web != null) web.evaluateJavascript("dispatchEvent(new Event('app-shared'))", null); }, 400); } }
   @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) look(); }
-  @Override protected void onStop() { super.onStop(); visible = false; if (web != null) web.onPause(); Engine.send("{\"hidden\":true}"); }
+  @Override protected void onStop() { super.onStop(); visible = false; if (web != null) web.onPause(); if (voice != null) voice.stop(); Engine.send("{\"hidden\":true}"); }
   @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("at", at()); b.putString("saving", saving); }
-  @Override protected void onDestroy() { super.onDestroy(); if (web != null) { Engine.listen(null); root.removeView(web); web.destroy(); web = null; } }
-  @Override public void onBackPressed() { String a = at(); if (web != null && web.canGoBack() && a != null && !a.equals("#/")) web.goBack(); else moveTaskToBack(true); }
+  @Override protected void onDestroy() { super.onDestroy(); if (voice != null) { voice.shutdown(); voice = null; } if (web != null) { Engine.listen(null); root.removeView(web); web.destroy(); web = null; } }
+  /** Back puts away an open window first, so nothing typed there is lost by leaving the page. */
+  @Override public void onBackPressed() { if (web == null || loadedFor == null) { back(); return; } web.evaluateJavascript("window.stokeBack?stokeBack():false", r -> { if (!"true".equals(r)) back(); }); }
+  private void back() { String a = at(); if (web != null && web.canGoBack() && a != null && !a.equals("#/")) web.goBack(); else moveTaskToBack(true); }
   @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) { boolean ok = r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED; if (code == NOTIFY || code == MIC) answered(); if (code == MIC && mic != null) { if (ok) mic.grant(mic.getResources()); else mic.deny(); mic = null; } }
   @Override protected void onActivityResult(int code, int result, Intent d) {
     if (code == ASKED) answered();
