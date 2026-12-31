@@ -112,7 +112,7 @@ public class Main extends Activity implements Engine.Listener {
   @Override protected void onDestroy() { super.onDestroy(); if (voice != null) { voice.shutdown(); voice = null; } if (web != null) { Engine.listen(null); root.removeView(web); web.destroy(); web = null; } }
   /** Back puts away an open window first, so nothing typed there is lost by leaving the page. */
   @Override public void onBackPressed() { if (web == null || loadedFor == null) { back(); return; } web.evaluateJavascript("window.stokeBack?stokeBack():false", r -> { if (!"true".equals(r)) back(); }); }
-  private void back() { String a = at(); if (web != null && web.canGoBack() && a != null && !a.equals("#/")) web.goBack(); else moveTaskToBack(true); }
+  private void back() { String a = at(); if (web == null || a == null || a.equals("#/") || a.equals("#")) moveTaskToBack(true); else if (web.canGoBack()) web.goBack(); else web.evaluateJavascript("location.replace('#/')", null); /* opened straight on another page: Decks first */ }
   @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) { boolean ok = r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED; if (code == NOTIFY || code == MIC) answered(); if (code == MIC && mic != null) { if (ok) mic.grant(mic.getResources()); else mic.deny(); mic = null; } }
   @Override protected void onActivityResult(int code, int result, Intent d) {
     if (code == ASKED) answered();
