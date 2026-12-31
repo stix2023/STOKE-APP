@@ -4,24 +4,25 @@ import { subtree, inList, bad, chunk } from './notes.js';
 import { preset, streakInfo } from './queue.js';
 import { retrievability, replay } from './sched.js';
 
+const ANKI = 13149; // 1 January 2006. Anything dated before Anki existed is a made-up date from an import.
 export function stats(did, days) {
-  const t = today(); const ids = did ? inList(subtree(did).map((d) => d.id)) : null; const cw = ids ? `(did IN (${ids}) OR odid IN (${ids}))` : '1'; const rw = ids ? `cid IN (SELECT id FROM cards WHERE ${cw})` : '1'; const from = days ? t - days + 1 : -1e9;
-  const revs = all(`SELECT id,rating,prev,last_ivl li,time_ms ms,day FROM revlog WHERE ${rw} AND day>=?`, from); const daily = new Map(); const hours = Array.from({ length: 24 }, () => [0, 0]); const buttons = { learning: [0, 0, 0, 0], young: [0, 0, 0, 0], mature: [0, 0, 0, 0] };
+  const t = today(); const ids = did ? inList(subtree(did).map((d) => d.id)) : null; const cw = ids ? `(did IN (${ids}) OR odid IN (${ids}))` : '1'; const rw = ids ? `cid IN (SELECT id FROM cards WHERE ${cw})` : '1'; const from = days ? t - days + 1 : ANKI;
+  const revs = all(`SELECT id,rating,prev,kind,last_ivl li,time_ms ms,day FROM revlog WHERE ${rw} AND day>=?`, from); const daily = new Map(); const hours = Array.from({ length: 24 }, () => [0, 0]); const buttons = { learning: [0, 0, 0, 0], young: [0, 0, 0, 0], mature: [0, 0, 0, 0] };
   for (const r of revs) {
-    const kind = r.prev === 2 ? (r.li >= 21 ? 'mature' : 'young') : 'learning';
-    if (!daily.has(r.day)) daily.set(r.day, { learning: 0, young: 0, mature: 0, ms: 0 }); const d = daily.get(r.day); d[kind]++; d.ms += r.ms; buttons[kind][r.rating - 1]++;
+    const kind = r.kind > 3 ? 'practice' : r.prev === 2 ? (r.li >= 21 ? 'mature' : 'young') : 'learning';
+    if (!daily.has(r.day)) daily.set(r.day, { learning: 0, young: 0, mature: 0, practice: 0, ms: 0 }); const d = daily.get(r.day); d[kind]++; d.ms += r.ms; if (kind === 'practice') continue; /* quizzes and practice say nothing about the schedule */ buttons[kind][r.rating - 1]++;
     const h = hours[Math.floor(localHM(r.id, tz()) / 60)]; if (kind !== 'learning') { h[0]++; if (r.rating > 1) h[1]++; }
   }
-  const ret = (a, b) => { const r = get(`SELECT sum(last_ivl<21) y, sum(last_ivl<21 AND rating>1) yp, sum(last_ivl>=21) m, sum(last_ivl>=21 AND rating>1) mp FROM revlog WHERE ${rw} AND prev=2 AND day BETWEEN ? AND ?`, a, b); return { young: [r.yp || 0, r.y || 0], mature: [r.mp || 0, r.m || 0] }; };
-  const cards = all(`SELECT state,due,ivl,stability s,difficulty d,suspended,last_review lr FROM cards WHERE ${cw}`); const states = { new: 0, learning: 0, young: 0, mature: 0, suspended: 0 }; const forecast = {}; const ivls = []; const diff = Array(10).fill(0); let known = 0;
+  const ret = (a, b) => { const r = get(`SELECT sum(last_ivl<21) y, sum(last_ivl<21 AND rating>1) yp, sum(last_ivl>=21) m, sum(last_ivl>=21 AND rating>1) mp FROM revlog WHERE ${rw} AND prev=2 AND kind<4 AND day BETWEEN ? AND ?`, a, b); return { young: [r.yp || 0, r.y || 0], mature: [r.mp || 0, r.m || 0] }; };
+  const cards = all(`SELECT state,due,ivl,stability s,difficulty d,suspended,last_review lr,CASE WHEN odid THEN odid ELSE did END home FROM cards WHERE ${cw}`); const states = { new: 0, learning: 0, young: 0, mature: 0, suspended: 0 }; const forecast = {}; const ivls = []; const diff = Array(10).fill(0); let known = 0; const cfgs = new Map(); const cfgOf = (id) => { if (!cfgs.has(id)) cfgs.set(id, preset(get('SELECT preset p FROM decks WHERE id=?', id)?.p ?? 1).config); return cfgs.get(id); };
   for (const c of cards) {
     if (c.suspended) { states.suspended++; continue; }
     states[c.state === 0 ? 'new' : c.state === 2 ? (c.ivl >= 21 ? 'mature' : 'young') : 'learning']++;
     if (c.state === 2) { const k = Math.max(0, c.due - t); (forecast[k] ??= { young: 0, mature: 0 })[c.ivl >= 21 ? 'mature' : 'young']++; ivls.push(c.ivl); }
-    if (c.s) { diff[Math.min(9, Math.max(0, Math.ceil(c.d) - 1))]++; known += Math.min(1, retrievability(c.s, c.lr ? Math.max(0, t - dayOf(c.lr)) : 0)); }
+    if (c.s) { diff[Math.min(9, Math.max(0, Math.floor((c.d - 1) / 9 * 10 + 1e-9)))]++; known += Math.min(1, retrievability(c.s, c.lr ? Math.max(0, t - dayOf(c.lr)) : 0, cfgOf(c.home))); }
   }
-  const td = get(`SELECT count(*) c, coalesce(sum(time_ms),0) ms, sum(rating=1) again FROM revlog WHERE ${rw} AND day=? AND imported=0`, t); const added = {}; for (const c of all(`SELECT id FROM cards WHERE ${cw}`)) { const d = dayOf(c.id); if (d >= from) added[d] = (added[d] || 0) + 1; }
-  return { today: t, todayISO: dayToISO(t), from: days ? from : Math.min(t, ...[...daily.keys()], ...Object.keys(added).map(Number)), reviewedToday: td.c, msToday: td.ms, againToday: td.again || 0, daily: Object.fromEntries(daily), forecast, states, total: cards.length, ivls: histogram(ivls), difficulty: diff, buttons, hours, added, known: Math.round(known), avgIvl: ivls.length ? ivls.reduce((a, b) => a + b, 0) / ivls.length : 0,
+  const td = get(`SELECT count(*) c, coalesce(sum(time_ms),0) ms, sum(rating=1) again, coalesce(sum(kind>3),0) pr FROM revlog WHERE ${rw} AND day=? AND imported=0`, t); const added = {}; for (const c of all(`SELECT id FROM cards WHERE ${cw}`)) { const d = dayOf(c.id); if (d >= from) added[d] = (added[d] || 0) + 1; }
+  return { today: t, todayISO: dayToISO(t), from: days ? from : Math.min(t, ...[...daily.keys()], ...Object.keys(added).map(Number)), reviewedToday: td.c, practiceToday: td.pr, msToday: td.ms, againToday: td.again || 0, daily: Object.fromEntries(daily), forecast, states, total: cards.length, ivls: histogram(ivls), difficulty: diff, buttons, hours, added, known: Math.round(known), avgIvl: ivls.length ? ivls.reduce((a, b) => a + b, 0) / ivls.length : 0,
     retention: { today: ret(t, t), yesterday: ret(t - 1, t - 1), week: ret(t - 6, t), month: ret(t - 29, t), year: ret(t - 364, t) }, calendar: Object.fromEntries(all(`SELECT day,count(*) c FROM revlog WHERE ${rw} AND day>? GROUP BY day`, t - 371).map((r) => [r.day, r.c])), streak: streakInfo() };
 }
 function histogram(v) { const b = [[1, 1], [2, 3], [4, 7], [8, 14], [15, 30], [31, 60], [61, 120], [121, 240], [241, 365], [366, Infinity]]; return b.map(([a, z]) => ({ label: z === Infinity ? '1y+' : a === z ? `${a}d` : `${a}–${z}d`, count: v.filter((x) => x >= a && x <= z).length })); }
