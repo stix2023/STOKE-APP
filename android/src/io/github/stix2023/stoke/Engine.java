@@ -25,6 +25,8 @@ final class Engine {
   private static final ArrayDeque<String> tail = new ArrayDeque<>();
 
   static synchronized void listen(Listener l) { listener = l; }
+  /** Only the window that is listening can stop: another may have taken over. */
+  static synchronized void leave(Listener l) { if (listener == l) listener = null; }
   static synchronized boolean running() { return node != null && ready; }
   static synchronized String cookie() { return "stokeapp=" + token; }
 

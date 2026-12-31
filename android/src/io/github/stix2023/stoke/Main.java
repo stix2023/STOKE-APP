@@ -126,7 +126,7 @@ public class Main extends Activity implements Engine.Listener {
   @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) look(); }
   @Override protected void onStop() { super.onStop(); visible = false; if (web != null) web.onPause(); if (voice != null) voice.stop(); Engine.send("{\"hidden\":true}"); }
   @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("at", at()); b.putString("saving", saving); }
-  @Override protected void onDestroy() { super.onDestroy(); if (voice != null) { voice.shutdown(); voice = null; } if (web != null) { Engine.listen(null); root.removeView(web); web.destroy(); web = null; } }
+  @Override protected void onDestroy() { super.onDestroy(); if (voice != null) { voice.shutdown(); voice = null; } if (web != null) { Engine.leave(this); root.removeView(web); web.destroy(); web = null; } }
   /** Back puts away an open window first, so nothing typed there is lost by leaving the page. */
   @Override public void onBackPressed() { if (web == null || loadedFor == null) { back(); return; } web.evaluateJavascript("window.stokeBack?stokeBack():false", r -> { if (!"true".equals(r)) back(); }); }
   private void back() { String a = at(); if (web == null || a == null || a.equals("#/") || a.equals("#")) moveTaskToBack(true); else if (web.canGoBack()) web.goBack(); else web.evaluateJavascript("location.replace('#/')", null); /* opened straight on another page: Decks first */ }
