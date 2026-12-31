@@ -5,6 +5,8 @@ import { pushState, enablePush, WHY } from './settings.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Asks Android, then waits for the person to answer or come back. */
 async function askPhone(what) { const was = (await api('/phone')).answered; await api('/phone/ask', { body: { what } }); for (let i = 0; i < 600; i++) { await wait(400); const s = await api('/phone').catch(() => null); if (s && s.answered !== was) return s; } return api('/phone'); }
+/** Makes sure Android lets Stoke record before the page tries to. */
+export const askMic = async () => (await api('/phone')).perms.mic || (await askPhone('mic')).perms.mic;
 const LIST = [
   { key: 'notifications', icon: 'bell', name: 'Notifications', why: 'Streak reminders, even when Stoke is closed', on: (p) => p.allowed },
   { key: 'alarm', icon: 'clock', name: 'Alarms and reminders', why: 'So reminders arrive on time', on: (p) => p.perms.alarm, app: true },
