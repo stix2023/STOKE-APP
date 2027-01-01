@@ -24,3 +24,8 @@ export async function learn(l, me) {
   setRaw('facts', { ...(getRaw('facts') || {}), at: clock.now() }); const said = await I.retell(l.map((x) => x.src), BUDDIES[me]); const c = getRaw('facts') || {}; const keep = { ...c.said };
   l.forEach((x, i) => { const t = String(said[i] || '').replace(/\s+/g, ' ').trim(); const need = words(x.src.split(' | ').pop()).sort((a, b) => b.length - a.length)[0]; if (t && t.length <= 240 && (!need || words(t).includes(need))) keep[mark(x, me)] = t; }); setRaw('facts', { at: c.at, said: Object.fromEntries(Object.entries(keep).slice(-300)) });
 }
+/** Forgets a line the person reported, so the buddy never says it again. */
+export function unsay(text) {
+  const c = getRaw('facts'); const hit = Object.entries(c?.said || {}).filter(([, t]) => t === text); if (!hit.length) return;
+  const gone = new Set(hit.map(([k]) => k)); setRaw('facts', { ...c, said: Object.fromEntries(Object.entries(c.said).filter(([k]) => !gone.has(k))) });
+}

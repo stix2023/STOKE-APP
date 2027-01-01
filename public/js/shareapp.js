@@ -1,7 +1,7 @@
 // Telling friends about Stoke.
 import { h, api, act, APP, icon, toast } from './lib.js';
-import { thankForSharing } from './mascot.js';
-export const APP_URL = 'https://github.com/stix2023/STOKE-APP/releases/latest'; const TEXT = 'I’m studying with Stoke: flashcards, streaks and a little flame that cheers me on. It’s free:'; const e = encodeURIComponent;
+import { thankForSharing } from './mascot.js'; import { LINK } from './build.js';
+export const APP_URL = LINK; const TEXT = 'I’m studying with Stoke: flashcards, streaks and a little flame that cheers me on. It’s free:'; const e = encodeURIComponent;
 const PLACES = [['WhatsApp', `https://wa.me/?text=${e(`${TEXT} ${APP_URL}`)}`], ['Facebook', `https://www.facebook.com/sharer/sharer.php?u=${e(APP_URL)}`], ['X', `https://twitter.com/intent/tweet?text=${e(TEXT)}&url=${e(APP_URL)}`], ['Telegram', `https://t.me/share/url?url=${e(APP_URL)}&text=${e(TEXT)}`], ['Email', `mailto:?subject=${e('Try Stoke')}&body=${e(`${TEXT}\n\n${APP_URL}`)}`]];
 /** After going off to another app to share, the thank-you waits until the person is back. */
 let gone = 0; const back = () => { if (!document.hidden && gone && Date.now() - gone > 800) { gone = 0; setTimeout(thankForSharing, 350); } }; document.addEventListener('visibilitychange', back); addEventListener('focus', back); addEventListener('app-shared', () => { gone = 0; thankForSharing(); });

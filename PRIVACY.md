@@ -1,6 +1,6 @@
 # Stoke privacy policy
 
-Last updated: 31 December 2026
+Last updated: 1 January 2027
 
 Stoke is a flashcard app. It has no accounts of its own, no adverts and no tracking. The people who make Stoke don't receive your cards, files or study history.
 
@@ -39,9 +39,11 @@ The AI assistant is optional and uses a key you add yourself. When you use it, t
 
 When you ask the assistant a question, flashcards of yours that match it are sent along so the answer fits what you're learning. A few times a day, if you've added a key, up to 12 of your flashcards are also sent so that your study buddy can put them in its own words. You can switch that off in Settings. Without a key, your buddy shows your cards as they are and nothing is sent.
 
+You can report anything the AI writes. The report, with your question and the AI's answer, is kept on your device. It's sent to us only if you choose to email it, and then your email address is sent with it. We use it only to look into the problem.
+
 ## Phone permissions
 
-Stoke asks for notifications, exact alarms and running in the background so that reminders arrive on time, and for the microphone so that you can record sound on a card. It listens only while you're recording. All of them are optional.
+Stoke asks for notifications, exact alarms and running in the background so that reminders arrive on time (you allow the last one yourself in your phone's settings), and for the microphone so that you can record sound on a card. It listens only while you're recording. All of them are optional.
 
 ## Reminders
 

@@ -1,6 +1,6 @@
 # Stoke terms of service
 
-Last updated: 31 December 2026
+Last updated: 1 January 2027
 
 These terms are an agreement between you and the maker of Stoke. By using Stoke, you agree to them. If you don't agree, please don't use it.
 
@@ -28,7 +28,7 @@ Stoke helps you learn. Cards and answers can be wrong or out of date. Nothing in
 
 ## Study buddies
 
-Cinder, Blaze, Ember, Ash, Flint and Fiamma are made-up characters. What they say is written in advance to encourage you. They aren't real people or an AI, and they don't know you, so please don't rely on them for advice or support. You can choose another one or switch them off in Settings. The characters and their artwork belong to the maker of Stoke. You may share pictures of them that Stoke makes, such as your streak card.
+Cinder, Blaze, Ember, Ash, Flint and Fiamma are made-up characters. What they say is written in advance to encourage you. If you've added an AI key, it also rewords some of your cards for them. They aren't real people, and they don't know you, so please don't rely on them for advice or support. You can choose another one or switch them off in Settings. The characters and their artwork belong to the maker of Stoke. You may share pictures of them that Stoke makes, such as your streak card.
 
 ## Streaks, freezes and locked goals
 

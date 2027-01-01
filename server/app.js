@@ -15,6 +15,7 @@ import * as L from './link.js';
 import * as I from './ai.js';
 import * as F from './docs.js';
 import * as H from './phone.js';
+import * as R from './reports.js';
 import { recap } from './recap.js';
 import * as Z from './quiz.js';
 import * as E from './planner.js';
@@ -225,6 +226,9 @@ export function createApp() {
   app.patch('/api/docs/:id', (req, res) => res.json(F.edit(+req.params.id, req.body)));
   app.delete('/api/docs/:id', (req, res) => { F.remove(+req.params.id); res.json({ ok: true }); });
   app.post('/api/ai/chat', async (req, res) => res.json(await I.chat(req.body)));
+  app.get('/api/ai/reports', (req, res) => res.json({ reasons: R.REASONS, reports: R.list() }));
+  app.post('/api/ai/reports', (req, res) => res.json(R.add(req.body)));
+  app.delete('/api/ai/reports', (req, res) => { R.clear(); res.json({ ok: true }); });
 
   /* ---- Notifications ---- */
   app.get('/api/push', (req, res) => res.json(H.phone.on ? { devices: H.notifying() ? [{ endpoint: 'phone', label: 'This phone' }] : [] } : { key: P.vapid().publicKey, devices: all('SELECT endpoint,label,created FROM push_subs ORDER BY created') }));
@@ -238,7 +242,7 @@ export function createApp() {
 }
 
 /* ---- Backups ---- */
-const PRIVATE = ['password', 'vapid', 'origin', 'timer', 'link', 'oldlink', 'ai', 'phonenotify', 'gclient', 'phonebackup', 'usage', 'facts'];
+const PRIVATE = ['password', 'vapid', 'origin', 'timer', 'link', 'oldlink', 'ai', 'phonenotify', 'gclient', 'phonebackup', 'usage', 'facts', 'reports'];
 /** Never hand out a backup that doesn't open: read it back, and store it uncompressed if it comes out wrong. */
 export const packer = { zip: zipSync };
 function checked(z) {

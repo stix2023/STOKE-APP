@@ -1,5 +1,5 @@
 // What Stoke needs the device's permission for, and asking for it.
-import { h, api, act, APP, icon, toast } from './lib.js';
+import { h, api, act, APP, icon, toast, confirmBox } from './lib.js';
 import { pushState, enablePush, WHY } from './settings.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -10,7 +10,7 @@ export const askMic = async () => (await api('/phone')).perms.mic || (await askP
 const LIST = [
   { key: 'notifications', icon: 'bell', name: 'Notifications', why: 'Streak reminders, even when Stoke is closed', on: (p) => p.allowed },
   { key: 'alarm', icon: 'clock', name: 'Alarms and reminders', why: 'So reminders arrive on time', on: (p) => p.perms.alarm, app: true },
-  { key: 'battery', icon: 'play', name: 'Run in the background', why: 'So your phone doesn’t block reminders to save battery', on: (p) => p.perms.battery, app: true },
+  { key: 'battery', icon: 'play', name: 'Run in the background', why: 'So battery saving doesn’t block reminders. You choose this in your phone’s settings', on: (p) => p.perms.battery, app: true },
   { key: 'mic', icon: 'mic', name: 'Microphone', why: 'To record sound on a card. Only while you’re recording', on: (p) => p.perms.mic },
 ];
 /** Why this browser can't be asked at all, if it can't. */
@@ -19,7 +19,7 @@ async function state() {
   if (APP) return api('/phone'); const push = await pushState(); let mic = false; try { mic = (await navigator.permissions.query({ name: 'microphone' })).state === 'granted'; } catch { /* the browser doesn't say */ } return { allowed: push === 'on', push, perms: { mic } };
 }
 async function ask(key) {
-  if (APP) { await askPhone(key); if (key === 'notifications') await api('/phone/notify', { body: { on: true } }).catch(() => {}); return; }
+  if (APP) { if (key === 'battery' && !await confirmBox('Run in the background', 'Your phone’s settings for Stoke will open next. Tap Battery, which may be called App battery usage, then choose Unrestricted. Then come back here.', 'Open settings', false)) return; await askPhone(key); if (key === 'notifications') await api('/phone/notify', { body: { on: true } }).catch(() => {}); return; }
   if (key === 'notifications') await enablePush(); else { if (!navigator.mediaDevices) throw new Error('This browser can’t record sound'); const s = await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => { throw new Error('The microphone wasn’t allowed. You can change that in your browser’s settings for this site.'); }); s.getTracks().forEach((t) => t.stop()); }
 }
 export const missing = async () => { const p = await state(); return LIST.filter((x) => (APP || !x.app) && !x.on(p)).map((x) => x.key); };

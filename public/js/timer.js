@@ -1,14 +1,16 @@
 // The Pomodoro timer as seen from every page: header chip, study screen, and the Focus page.
 import { h, api, act, S, icon, toast, menu, plural, duration } from './lib.js';
-export const T = { state: null, at: 0 }; const subs = new Set(); let tick = null; let audio = null; let asking = false;
+export const T = { state: null, at: 0 }; const subs = new Set(); let tick = null; let audio = null; let asking = null;
 export const left = () => (!T.state ? 0 : Math.max(0, T.state.running ? T.state.left - (Date.now() - T.at) : T.state.left));
 export const clockText = (ms) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 export function onTimer(fn) { subs.add(fn); fn(); return () => subs.delete(fn); }
 const notify = () => { for (const f of subs) f(); const s = T.state; document.title = s?.running ? `${clockText(left())} ${s.label} · Stoke` : 'Stoke'; };
 function set(s) { T.state = s; T.at = Date.now(); clearInterval(tick); if (s.running) tick = setInterval(() => { notify(); if (left() <= 0) refresh(); }, 250); notify(); }
-export async function refresh() {
-  if (asking) return; asking = true; const was = T.state;
-  try { const s = await api('/timer'); set(s); if (was?.running && was.phase !== s.phase) { chime(was.phase === 'focus'); toast(was.phase === 'focus' ? `Focus session done. ${s.running ? `Your ${Math.round(s.planned / 60000)}-minute break has started.` : 'Time for a break.'}` : s.running ? 'Break’s over. Your next session has started.' : 'Break’s over. Ready for the next session?', { action: ['Open timer', () => { location.hash = '#/focus'; }] }); dispatchEvent(new Event('timer-ended')); } } catch { clearInterval(tick); setTimeout(() => refresh(), 5000); } finally { asking = false; }
+/** Everyone who asks while an answer is on its way waits for that same answer. */
+export const refresh = () => (asking ||= fetchState().finally(() => { asking = null; }));
+async function fetchState() {
+  const was = T.state;
+  try { const s = await api('/timer'); set(s); if (was?.running && was.phase !== s.phase) { chime(was.phase === 'focus'); toast(was.phase === 'focus' ? `Focus session done. ${s.running ? `Your ${Math.round(s.planned / 60000)}-minute break has started.` : 'Time for a break.'}` : s.running ? 'Break’s over. Your next session has started.' : 'Break’s over. Ready for the next session?', { action: ['Open timer', () => { location.hash = '#/focus'; }] }); dispatchEvent(new Event('timer-ended')); } } catch { clearInterval(tick); setTimeout(() => refresh(), 5000); }
 }
 /** Browsers only allow sound after a tap, so this is prepared when the timer is started. */
 const unlock = () => { try { audio ??= new AudioContext(); audio.resume(); } catch { /* no audio */ } };

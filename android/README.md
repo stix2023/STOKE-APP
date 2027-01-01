@@ -10,7 +10,10 @@ You need a JDK, the Android SDK (platform 36 and recent build tools), Node.js, P
 export ANDROID_SDK_ROOT=... STOKE_KEYSTORE=/path/to/key.jks STOKE_KEYPASS=...
 android/build.sh            # 64-bit ARM phones
 android/build.sh x86_64     # emulators
+BUNDLETOOL=/path/to/bundletool-all.jar android/build.sh aab   # Google Play
 ```
+
+The Google Play build shares the Play Store page instead of the GitHub one. Set `STOKE_CONTACT` to the address that reported AI answers can be emailed to; without it, reports stay on the device.
 
 `engine.py` downloads Node.js for Android from the Termux project and checks each file against the package index.
 

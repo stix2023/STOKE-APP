@@ -74,7 +74,7 @@ public class Main extends Activity implements Engine.Listener {
     if ("notifications".equals(m.optString("ask"))) { if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !(Notes.prefs(this).getBoolean("asked", false) && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) { Notes.prefs(this).edit().putBoolean("asked", true).apply(); requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, NOTIFY); } else settings(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())); }
     Uri self = Uri.fromParts("package", getPackageName(), null);
     if ("alarm".equals(m.optString("ask"))) { if (Build.VERSION.SDK_INT >= 31) settings(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, self)); else answered(); }
-    if ("battery".equals(m.optString("ask"))) settings(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, self));
+    if ("battery".equals(m.optString("ask"))) settings(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self));
     if ("mic".equals(m.optString("ask"))) { boolean before = Notes.prefs(this).getBoolean("askedmic", false); if (before && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) settings(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self)); else { Notes.prefs(this).edit().putBoolean("askedmic", true).apply(); requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, MIC); } }
   }
   private Intent notUs(Intent chooser) { return chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new ComponentName[] { new ComponentName(this, Main.class) }); }
