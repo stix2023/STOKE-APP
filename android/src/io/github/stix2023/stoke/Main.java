@@ -77,7 +77,7 @@ public class Main extends Activity implements Engine.Listener {
     if ("battery".equals(m.optString("ask"))) settings(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self));
     if ("mic".equals(m.optString("ask"))) { boolean before = Notes.prefs(this).getBoolean("askedmic", false); if (before && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) settings(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self)); else { Notes.prefs(this).edit().putBoolean("askedmic", true).apply(); requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, MIC); } }
   }
-  private Intent notUs(Intent chooser) { return chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new ComponentName[] { new ComponentName(this, Main.class) }); }
+  private Intent notUs(Intent chooser) { return chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new ComponentName[] { new ComponentName(this, Main.class), new ComponentName(this, Take.class) }); }
   /* Reading cards aloud with the phone's own voice. The voice takes a moment to start, so the first one waits. */
   private android.speech.tts.TextToSpeech voice; private int voiced = 0; private JSONObject waiting;
   private static void spoken(String id, boolean ok) { Engine.send("{\"spoken\":\"" + id + "\",\"ok\":" + ok + "}"); }
