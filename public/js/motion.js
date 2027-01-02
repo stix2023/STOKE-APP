@@ -1,15 +1,28 @@
 // How things move. Three levels, chosen in Settings and kept on this device: full, gentle (soft fades) and off.
-// A device that's set to remove animations always wins. Nothing here waits: every page and button works straight away.
+// A device that's set to remove animations always wins. Until someone chooses, a phone that can't keep up gets gentle. Nothing here waits: every page and button works straight away.
 const still = matchMedia('(prefers-reduced-motion: reduce)'); const root = document.documentElement;
-export const chosen = () => { try { const v = localStorage.getItem('motion'); return ['gentle', 'off'].includes(v) ? v : 'full'; } catch { return 'full'; } };
+const saved = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+export const tooSlow = () => !saved('motion') && saved('motion-slow') === '1';
+export const chosen = () => { const v = saved('motion'); return ['gentle', 'off', 'full'].includes(v) ? v : tooSlow() ? 'gentle' : 'full'; };
 export const deviceStill = () => still.matches;
 export const level = () => (still.matches ? 'off' : chosen());
 /** True when nothing should fly about: gentle or off. */
 export const calm = () => level() !== 'full';
-export function setMotion(v) { try { localStorage.setItem('motion', v); } catch { /* storage off */ } if (v === 'full') delete root.dataset.motion; else root.dataset.motion = v; }
+export function setMotion(v) { try { localStorage.setItem('motion', v); } catch { /* storage off */ } show(v); }
+function show(v) { if (v === 'full') delete root.dataset.motion; else root.dataset.motion = v; }
 
 const OUT = 'cubic-bezier(.2,.8,.3,1)';
 const onScreen = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight; };
+
+/* ---- Can this phone keep up? ---- */
+// Counts the pictures drawn in the second after a page opens. Three slow pages in a row settle it; six good ones end the checking.
+let poor = 0, good = 0, timing = false;
+function time() {
+  if (timing || good >= 6 || saved('motion') || document.hidden) return; timing = true; let n = 0; const t0 = performance.now();
+  const f = (t) => { if (document.hidden) { timing = false; return; } n++; if (t - t0 < 1000) { requestAnimationFrame(f); return; } timing = false; if (n / (t - t0) * 1000 >= 24) { poor = 0; good++; return; } if (++poor < 3) return; try { localStorage.setItem('motion-slow', '1'); } catch { /* only for now */ } show('gentle'); }; requestAnimationFrame(f);
+}
+/** The buddies hold still while a page is being fetched, so that it opens sooner. */
+export const hold = (on) => root.classList.toggle('busy', on);
 
 /* ---- Pages ---- */
 const TABS = ['', 'add', 'browse', 'focus', 'stats', 'settings']; const BUSY = ['study', 'quiz', 'match'];
@@ -23,7 +36,7 @@ export function heading(k, path) {
 /** Brings a page in: the page glides, its panels follow one after another, and numbers move on from where they were. */
 export function enter(box, k, dir) {
   if (fresh) { fresh = false; history.replaceState({ ...history.state, n: step }, ''); } const kind = level(); if (kind !== 'off' && dir) { const c = `go-${dir}`; box.classList.add(c); box.addEventListener('animationend', (e) => { if (e.target === box) box.classList.remove(c); }); }
-  if (kind === 'full') requestAnimationFrame(() => { if (box.isConnected) fill(box, k, dir); }); // before it's first drawn, but after it can be used
+  if (kind === 'full' && dir) time(); if (kind === 'full') requestAnimationFrame(() => { if (box.isConnected) fill(box, k, dir); }); // before it's first drawn, but after it can be used
 }
 function fill(box, k, dir) {
   const study = BUSY.includes(k);
