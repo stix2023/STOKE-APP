@@ -7,7 +7,7 @@ import { askAboutCard } from './assistant.js';
 import { timerButton } from './timer.js';
 import { session, answered, undone, progress, summary, buzz } from './session.js';
 import { swipe } from './swipe.js';
-import { companion, figure, burst } from './mascot.js';
+import { companion, figure, burst, calm as still } from './mascot.js';
 import { cardColour } from './colors.js';
 import { shareStreak } from './streakcard.js';
 import { sizeDialog } from './cardsize.js';
@@ -83,7 +83,7 @@ export async function study(root, id) {
 /** The moment the day's goal is met. */
 export function celebrate(s) {
   return new Promise((res) => {
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; const n = h('strong', {}, calm ? s.current : s.current - 1); const before = document.activeElement; const close = () => { el.remove(); removeEventListener('keydown', key, true); before?.focus?.(); res(); };
+    const calm = still(); const n = h('strong', {}, calm ? s.current : s.current - 1); const before = document.activeElement; const close = () => { el.remove(); removeEventListener('keydown', key, true); before?.focus?.(); res(); };
     const go = h('button.btn.primary', { onclick: close }, 'Keep going'); const earned = s.earned > 0; const el = h('div.celebrate', { role: 'dialog', 'aria-modal': 'true', 'aria-label': `${s.current} day streak` }, s.milestone && !calm && h('div.sparks', { 'aria-hidden': 'true' }, Array.from({ length: 36 }, (_, i) => h('i', { style: { '--x': `${Math.random() * 100}vw`, '--t': `${2 + Math.random() * 2.5}s`, '--w': `${Math.random() * 1.2}s`, '--c': ['#ff6a2b', '#ffc23d', '#3f7cf0', '#18a877'][i % 4] } }))), h('div.celebrate-in', {}, figure(true, 170, s.milestone ? 'party' : 'cheer'), h('p.big', {}, n, h('span', {}, 'day streak')), h('p', {}, s.mended ? 'You won your streak back! It’s as if you never missed a day.' : s.milestone ? `${s.current} days in a row. That’s a milestone.` : s.current === 1 ? 'Your streak has started. See you tomorrow.' : 'Today counts. See you tomorrow.'), earned && h('p.freeze', {}, icon('snow'), s.earned > 1 ? `You earned ${s.earned} streak freezes. You have ${s.freezes}.` : 'You earned a streak freeze. It covers one missed day.'), weekStrip(s), go, h('button.link.sharelink', { onclick: act(shareStreak) }, 'Share my streak')));
     const key = (e) => { if (document.querySelector('dialog[open]')) return; e.stopPropagation(); if (['Escape', ' ', 'Enter'].includes(e.key) && !(e.key !== 'Escape' && document.activeElement?.classList.contains('sharelink'))) { e.preventDefault(); if (!e.repeat) close(); } else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === go ? el.querySelector('.sharelink') : go).focus(); } }; addEventListener('keydown', key, true); document.body.append(el); go.focus(); if (!calm) setTimeout(() => { n.textContent = s.current; n.classList.add('pop'); }, 650);
   });

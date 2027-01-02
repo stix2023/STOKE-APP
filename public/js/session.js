@@ -1,6 +1,6 @@
 // One sitting with a deck: what was answered, how far along it is, and the summary at the end.
 import { h, api, act, S, plural, duration } from './lib.js';
-import { figure } from './mascot.js'; import { gained } from './awards.js';
+import { figure, calm as still } from './mascot.js'; import { gained } from './awards.js';
 
 let cur = null; const GAP = 30 * 60000;
 const fresh = (did) => ({ did, at: Date.now(), log: [], skip: [], peak: 0, ended: false });
@@ -27,7 +27,7 @@ export function summarise(log) {
   return { cards: new Set(log.map((x) => x.cid)).size, answers: log.length, pct: real.length ? Math.round(ok / real.length * 100) : null, ms: log.reduce((a, x) => a + x.ms, 0), missed: [...missed.values()].sort((a, b) => b.n - a.n) };
 }
 export function summary(s, { did, filtered, note, dueTomorrow, streak }) {
-  const r = summarise(s.log); const [title, line] = verdict(r.pct, r.answers); const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; const seen = s.ended; s.ended = !note;
+  const r = summarise(s.log); const [title, line] = verdict(r.pct, r.answers); const calm = still(); const seen = s.ended; s.ended = !note;
   const count = (v, unit = '') => { const el = h('strong', {}, `${v}${unit}`); if (!calm && !seen && v > 0) { const t0 = performance.now(); const step = (t) => { const k = Math.min(1, Math.max(0, (t - t0) / 700)); el.textContent = `${Math.round(v * (1 - (1 - k) ** 3))}${unit}`; if (k < 1 && el.isConnected) requestAnimationFrame(step); else el.textContent = `${v}${unit}`; }; el.textContent = `0${unit}`; requestAnimationFrame(() => requestAnimationFrame(step)); } return el; };
   const practise = act(async () => { const x = await api(`/custom/${did}`, { body: { kind: 'forgotten', amount: 1 } }); location.hash = `#/study/${x.id}`; });
   return h('div.wrapup', {}, h('div.wrapup-top', {}, figure(true, 124, r.pct === 100 ? 'party' : r.pct !== null && r.pct < 60 ? 'hope' : 'cheer'), h('h1', {}, title), h('p', {}, note || line), gained(r.answers * 10)),

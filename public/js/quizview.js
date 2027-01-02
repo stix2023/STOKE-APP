@@ -5,6 +5,7 @@ import { companion, figure, burst } from './mascot.js';
 import { celebrate } from './study.js';
 import { buzz } from './session.js';
 import { gained } from './awards.js';
+import { sparks } from './motion.js';
 
 const norm = (s) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/^(a|an|the) /, '').trim();
 function apart(a, b) { let p = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const r = [i]; for (let j = 1; j <= b.length; j++) r[j] = Math.min(p[j] + 1, r[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = r; } return p[b.length]; }
@@ -27,7 +28,7 @@ export async function quizView(root, id) {
     const show = () => {
       if (at >= list.length) return finish(); const q = list[at]; const t0 = Date.now(); let done = false; fill.style.width = `${Math.max(3, at / list.length * 100)}%`; n.textContent = `${at + 1} of ${list.length}`; foot.replaceChildren(); const card = h('div.quiz-card', {}, drawCard(q.view, 'question').el); const area = h('div.quiz-area');
       const settle = (ok, near) => act(async () => {
-        if (done) return; done = true; area.querySelectorAll('button,input').forEach((b) => { b.disabled = true; }); buzz(ok ? 'tick' : 'again'); if (ok) right++; else missed.push(q); mate.react(ok ? (near ? 2 : 3) : 1);
+        if (done) return; done = true; area.querySelectorAll('button,input').forEach((b) => { b.disabled = true; }); buzz(ok ? 'tick' : 'again'); if (ok) { right++; sparks(); } else missed.push(q); mate.react(ok ? (near ? 2 : 3) : 1);
         const next = h('button.btn.primary', { onclick: () => { at++; show(); } }, at + 1 < list.length ? 'Next' : 'See how I did'); foot.replaceChildren(h('div.verdict', { class: ok ? 'good' : 'bad' }, h('b', {}, ok ? (near ? 'Right, but check the spelling' : 'Right!') : 'Not quite'), (!ok || near || q.kind === 'blank') && text('p', q.answer)), next); keys = (e) => { if (e.key === 'Enter' && document.activeElement !== next) { e.preventDefault(); next.click(); } }; next.focus({ preventScroll: true }); next.scrollIntoView({ block: 'nearest' });
         const x = await api('/quiz/answer', { body: { cid: q.cid, right: ok, ms: Date.now() - t0 } }); if (x.streak) { S.streak = x.streak; dispatchEvent(new Event('streak-changed')); buzz('win'); await celebrate(x.streak); next.focus?.(); }
       })();

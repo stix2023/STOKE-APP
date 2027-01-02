@@ -1,5 +1,5 @@
 // Runs before first paint so a chosen theme doesn't flash.
-try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch { /* storage off */ }
+try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; const m = localStorage.getItem('motion'); if (m === 'gentle' || m === 'off') document.documentElement.dataset.motion = m; } catch { /* storage off */ }
 
 // Small gaps in older built-in browsers, back to the oldest one the Android app accepts.
 globalThis.structuredClone ??= (x) => JSON.parse(JSON.stringify(x));

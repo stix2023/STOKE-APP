@@ -5,6 +5,7 @@ import { companion, figure, burst } from './mascot.js';
 import { celebrate } from './study.js';
 import { buzz } from './session.js';
 import { gained } from './awards.js';
+import { sparks } from './motion.js';
 
 const mix = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const clock = (ms) => { const s = ms / 1000; return s < 60 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
@@ -19,7 +20,7 @@ export async function matchView(root, id) {
       const tap = (b) => {
         if (b.disabled) return; if (pick === b) return un(); if (!pick || pick.side === b.side) { un(); pick = b; b.setAttribute('aria-pressed', 'true'); return; } const a = pick; un(); const q = a.side === 'q' ? a : b;
         if (a.card.cid !== b.card.cid) { slips.set(q.card.cid, q.card); buzz('again'); mate.react(1); say.textContent = 'Not a pair'; for (const x of [a, b]) { x.classList.remove('off'); void x.offsetWidth; x.classList.add('off'); setTimeout(() => x.classList.remove('off'), 450); } return; }
-        buzz('tick'); say.textContent = 'A pair'; for (const x of [a, b]) { x.disabled = true; x.classList.add('gone'); } left--; done++; fill.style.width = `${done / total * 100}%`; if (done % 3 === 0) mate.react(3); const now = Date.now(); const ms = now - last; last = now; answer(q.card.cid, !slips.has(q.card.cid), ms, !left);
+        buzz('tick'); sparks(); say.textContent = 'A pair'; for (const x of [a, b]) { x.disabled = true; x.classList.add('gone'); } left--; done++; fill.style.width = `${done / total * 100}%`; if (done % 3 === 0) mate.react(3); const now = Date.now(); const ms = now - last; last = now; answer(q.card.cid, !slips.has(q.card.cid), ms, !left);
         if (!left && at + 1 < rounds.length) { at++; setTimeout(() => { if (!gone) round(); }, 450); }
       };
       stage.replaceChildren(h('div', {}, mix(rounds[at]).map((c) => tile(c, 'q'))), h('div', {}, mix(rounds[at]).map((c) => tile(c, 'a'))));

@@ -4,7 +4,7 @@ const STATE = ['New', 'Learning', 'Review', 'Relearning'];
 export async function browse(root, _, query) {
   const [, tags, nts] = await Promise.all([loadHome(), api('/tags'), api('/notetypes')]); let q = query.get('q') || ''; let sort = 'added', dir = 'desc'; let rows = []; let total = 0; const sel = new Set(); let allIds = null; let seq = 0;
   const box = h('input', { type: 'search', value: q, placeholder: 'Search cards', 'aria-label': 'Search cards' }); const count = h('span.muted'); const body = h('tbody'); const bulk = h('div.bulk', { hidden: true }); const more = h('button.btn', { onclick: act(() => load(true)) }, 'Show more'); const err = h('p.warn', { hidden: true });
-  const go = (s) => { q = s; box.value = s; history.replaceState(null, '', `#/browse${s ? `?q=${encodeURIComponent(s)}` : ''}`); sel.clear(); allIds = null; return load(); };
+  const go = (s) => { q = s; box.value = s; history.replaceState(history.state, '', `#/browse${s ? `?q=${encodeURIComponent(s)}` : ''}`); sel.clear(); allIds = null; return load(); };
   const load = async (append) => { const my = ++seq; let r; try { r = await api(`/browse?q=${encodeURIComponent(q)}&sort=${sort}&dir=${dir}&offset=${append ? rows.length : 0}`); } catch (e) { if (my === seq) { err.textContent = e.message; err.hidden = false; } return; } if (my !== seq) return; err.hidden = true; rows = append ? rows.concat(r.rows) : r.rows; total = r.total; draw(); };
   const due = (r) => (r.suspended ? 'Suspended' : r.buried ? 'Buried' : r.state === 0 ? 'New' : r.state === 2 ? (r.due.days <= 0 ? 'Now' : fmtDay(Date.parse(r.due.date) / 864e5, { day: 'numeric', month: 'short', year: r.due.days > 300 ? 'numeric' : undefined })) : 'Learning');
   const draw = () => {

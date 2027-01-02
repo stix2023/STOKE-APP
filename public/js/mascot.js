@@ -1,11 +1,12 @@
 // The study buddy on screen: standing by while you study, cheering, and the picker.
 import { h, api, act, S, ember, toast } from './lib.js';
 import { BUDDIES, buddyOf, buddySvg, say } from './buddies.js';
+import { calm, watch, morph } from './motion.js';
 export { BUDDIES, say };
 
 export const buddyId = () => buddyOf(S.settings); export const buddyOn = () => S.settings?.buddyOn !== false; export const buddyName = () => BUDDIES[buddyId()].name;
-export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-export function mascot(mood, size = 96, id = buddyId()) { return h('span.mascot', { 'aria-hidden': 'true', style: { width: `${size}px`, height: `${Math.round(size * 1.07)}px` }, html: buddySvg(id, mood) }); }
+export { calm };
+export function mascot(mood, size = 96, id = buddyId()) { return watch(h('span.mascot', { 'aria-hidden': 'true', style: { width: `${size}px`, height: `${Math.round(size * 1.07)}px` }, html: buddySvg(id, mood) })); }
 /** The buddy, or the plain flame if it is switched off. */
 export const figure = (lit, size, mood = lit ? 'happy' : 'sleepy') => (buddyOn() ? mascot(mood, size) : ember(lit, size));
 
@@ -17,8 +18,8 @@ export function burst(host, n, shapes = ['dot', 'bar']) {
 /** Stands under the card. Says something now and then, and reacts to every answer. */
 export function companion() {
   if (!buddyOn()) return { el: '', ask() {}, react() {}, back() {}, later() {}, show() {} };
-  let turn = Math.floor(Math.random() * 9); let timer = null; let until = 0; const who = h('button.mate-who', { type: 'button', 'aria-label': `${buddyName()}, your study buddy`, onclick: () => { until = 0; set('wave', say(buddyId(), 'ask', turn++), 3200); } }); const bubble = h('p.mate-say', { hidden: true }); const el = h('div.mate', {}, who, bubble);
-  const set = (mood, text, ms = 0) => { clearTimeout(timer); who.replaceChildren(mascot(mood, 62)); bubble.hidden = !text; if (text) { bubble.textContent = text; bubble.classList.remove('pop-in'); void bubble.offsetWidth; bubble.classList.add('pop-in'); } if (ms) { until = Date.now() + ms; timer = setTimeout(() => { if (el.isConnected || el.parentNode) set('idle', ''); }, ms); } };
+  let turn = Math.floor(Math.random() * 9); let timer = null; let until = 0; let now = ''; const who = h('button.mate-who', { type: 'button', 'aria-label': `${buddyName()}, your study buddy`, onclick: () => { until = 0; set('wave', say(buddyId(), 'ask', turn++), 3200); } }); const bubble = h('p.mate-say', { hidden: true }); const el = h('div.mate', {}, who, bubble);
+  const set = (mood, text, ms = 0) => { clearTimeout(timer); const m = mascot(mood, 62); who.replaceChildren(m); if (el.isConnected && mood !== now) morph(m); now = mood; bubble.hidden = !text; if (text) { bubble.textContent = text; bubble.classList.remove('pop-in'); void bubble.offsetWidth; bubble.classList.add('pop-in'); } if (ms) { until = Date.now() + ms; timer = setTimeout(() => { if (el.isConnected || el.parentNode) set('idle', ''); }, ms); } };
   set('idle', '');
   return { el, show: (yes) => { el.hidden = !yes; },
     ask: () => { if (Date.now() < until) return; if (turn++ % 3 === 0) set('hope', say(buddyId(), 'ask', turn), 4500); },

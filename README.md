@@ -94,3 +94,7 @@ Not included: add-ons, syncing with AnkiWeb or Anki's apps (Stoke's own sync is 
 Everything lives in `DATA_DIR`: `stoke.db`, `media/` and `backups/` (a daily copy of the database, last 14). The Import and export page can download or restore a full backup including media.
 
 `npm test` runs the tests. The packages in `test/fixtures` were made with the official Anki library.
+
+## Credits
+
+The animations were written for Stoke. Some of the ideas came from [React Bits](https://github.com/DavidHDev/react-bits) (the sliding menu marker, tap sparks and arriving panels), [GSAP](https://gsap.com) (squash and stretch) and [Awesome DESIGN.md](https://github.com/VoltAgent/awesome-design-md) (buttons that press in). None of their code is included.

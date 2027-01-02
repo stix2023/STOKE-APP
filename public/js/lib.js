@@ -1,3 +1,5 @@
+import { calm, shrink } from './motion.js';
+
 export function h(spec, props, ...kids) {
   if (props === null || typeof props !== 'object' || props instanceof Node || Array.isArray(props)) { kids.unshift(props); props = {}; }
   const [tag, ...cls] = spec.split('.'); const el = document.createElement(tag || 'div'); if (cls.length) el.className = cls.join(' ');
@@ -31,9 +33,9 @@ export const undoToast = (msg, after) => toast(msg, { action: ['Undo', act(async
 
 /** `guard` is asked before the window is put away by the X, Escape, Back or a click outside. */
 export function dialog(title, content, { wide = false, onclose, guard } = {}) {
-  const d = h('dialog', { class: wide ? 'wide' : '', 'aria-label': title }); const close = () => d.close(); const leave = d.leave = async () => { if (!guard || await guard()) close(); };
+  const d = h('dialog', { class: wide ? 'wide' : '', 'aria-label': title }); const close = () => { if (!calm()) d.classList.add('closing'); d.close(); }; const leave = d.leave = async () => { if (!guard || await guard()) close(); };
   d.append(h('header', {}, h('h2', {}, title), h('button.icon', { onclick: leave, 'aria-label': 'Close' }, icon('x'))), h('div.body', {}, typeof content === 'function' ? content(close) : content));
-  d.addEventListener('close', () => { const t = document.getElementById('toasts'); if (d.contains(t)) document.body.append(t); d.remove(); onclose?.(); }); d.addEventListener('mousedown', (e) => { if (e.target === d) leave(); }); d.addEventListener('cancel', (e) => { if (guard && e.target === d) { e.preventDefault(); leave(); } }); document.body.append(d); d.showModal(); return { el: d, close };
+  d.addEventListener('close', () => { const t = document.getElementById('toasts'); if (d.contains(t)) document.body.append(t); shrink(d, () => d.remove()); onclose?.(); }); d.addEventListener('mousedown', (e) => { if (e.target === d) leave(); }); d.addEventListener('cancel', (e) => { if (e.target === d) { e.preventDefault(); leave(); } }); document.body.append(d); d.showModal(); return { el: d, close };
 }
 export function confirmBox(title, text, yes, danger = true) {
   return new Promise((res) => { let ok = false; dialog(title, (close) => [h('p', {}, text), h('div.actions', {}, h('button.btn', { onclick: close }, 'Cancel'), h('button.btn', { class: danger ? 'danger' : 'primary', onclick: () => { ok = true; close(); } }, yes))], { onclose: () => res(ok) }); });
@@ -45,7 +47,7 @@ export function prompt(title, { label, value = '', yes = 'Save', hint, list } = 
 export function menu(btn, items) {
   document.querySelector('.menu')?.remove(); const m = h('div.menu', { role: 'menu', popover: 'auto' }); const host = btn.closest('dialog') || document.body;
   for (const it of items) { if (!it) continue; if (it === '-') { m.append(h('hr')); continue; } if (it instanceof Node) { m.append(it); continue; } const [label, fn, o = {}] = it; m.append(h('button', { role: 'menuitem', class: o.danger ? 'danger' : '', onclick: act(async () => { m.hidePopover(); await fn(); }) }, h('span', {}, label), o.key && h('kbd', {}, o.key))); }
-  host.append(m); m.addEventListener('toggle', (e) => { if (e.newState === 'closed') m.remove(); });
+  host.append(m); m.addEventListener('toggle', (e) => { if (e.newState === 'closed' && !m.classList.contains('closing')) { m.removeAttribute('popover'); m.classList.add('plain'); shrink(m, () => m.remove()); } });
   if (m.showPopover) m.showPopover(); else { // phones with an older built-in browser
     const off = (e) => { if (e.type === 'keydown' ? e.key !== 'Escape' : m.contains(e.target)) return; m.hidePopover(); }; m.removeAttribute('popover'); m.classList.add('plain'); m.hidePopover = () => { m.remove(); for (const t of ['pointerdown', 'keydown']) removeEventListener(t, off, true); }; for (const t of ['pointerdown', 'keydown']) addEventListener(t, off, true);
   } const r = btn.getBoundingClientRect(); const w = m.offsetWidth, ht = m.offsetHeight; m.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.right - w))}px`; m.style.top = `${r.bottom + ht + 8 > innerHeight ? Math.max(8, r.top - ht - 4) : r.bottom + 4}px`; m.querySelector('button')?.focus();
