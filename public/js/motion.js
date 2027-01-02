@@ -21,8 +21,8 @@ function time() {
   if (timing || good >= 6 || saved('motion') || document.hidden) return; timing = true; let n = 0; const t0 = performance.now();
   const f = (t) => { if (document.hidden) { timing = false; return; } n++; if (t - t0 < 1000) { requestAnimationFrame(f); return; } timing = false; if (n / (t - t0) * 1000 >= 24) { poor = 0; good++; return; } if (++poor < 3) return; try { localStorage.setItem('motion-slow', '1'); } catch { /* only for now */ } show('gentle'); }; requestAnimationFrame(f);
 }
-/** The buddies hold still while a page is being fetched, so that it opens sooner. */
-export const hold = (on) => root.classList.toggle('busy', on);
+/** The buddies on the page that's leaving hold still, so that the next one opens sooner. */
+export const hold = (page) => { for (const m of page.querySelectorAll('.mascot')) m.classList.add('rest'); };
 
 /* ---- Pages ---- */
 const TABS = ['', 'add', 'browse', 'focus', 'stats', 'settings']; const BUSY = ['study', 'quiz', 'match'];
